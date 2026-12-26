@@ -231,16 +231,13 @@ export class LeetCodeClient {
   }
 
   async judge(submissionId: string): Promise<Verdict> {
-    const r = await this.verdictFor(submissionId);
-    return {
-      accepted: r.status_msg === "Accepted",
-      verdict: text(r.status_msg),
-      detail: errorDetail(r),
-      runtime: text(r.status_runtime),
-      memory: text(r.status_memory),
-      passed: count(r.total_correct),
-      total: count(r.total_testcases),
-    };
+    return toVerdict(await this.verdictFor(submissionId));
+  }
+
+  /** Asks once, without waiting. Null while LeetCode is still judging. */
+  async verdict(submissionId: string): Promise<Verdict | null> {
+    const r = await this.check(submissionId);
+    return r.state === "SUCCESS" ? toVerdict(r) : null;
   }
 
   /** One page of the user's own submissions, newest first. */
@@ -267,9 +264,13 @@ export class LeetCodeClient {
     if (!this.options.credentials) throw new LeetCodeError("signed_out");
   }
 
+  private check(id: string): Promise<Json> {
+    return this.request(`/submissions/detail/${encodeURIComponent(id)}/check/`);
+  }
+
   private async verdictFor(id: string): Promise<Json> {
     for (let i = 0; i < 30; i++) {
-      const r = await this.request(`/submissions/detail/${encodeURIComponent(id)}/check/`);
+      const r = await this.check(id);
       if (r.state === "SUCCESS") return r;
       await this.sleep(Math.min(1000 + i * 250, 4000));
     }
@@ -331,6 +332,18 @@ export class LeetCodeClient {
       throw new LeetCodeError("changed", { cause });
     }
   }
+}
+
+function toVerdict(r: Json): Verdict {
+  return {
+    accepted: r.status_msg === "Accepted",
+    verdict: text(r.status_msg),
+    detail: errorDetail(r),
+    runtime: text(r.status_runtime),
+    memory: text(r.status_memory),
+    passed: count(r.total_correct),
+    total: count(r.total_testcases),
+  };
 }
 
 function errorDetail(r: Json): string {

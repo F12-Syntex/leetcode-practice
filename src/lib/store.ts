@@ -135,6 +135,17 @@ export class Store {
     return (rows as Row[]).map(toAttempt);
   }
 
+  /** Attempts LeetCode has received but not given a verdict we know of, newest first. */
+  judging(): { id: number; leetcodeId: string }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, leetcode_id FROM attempts WHERE status = 'judging' AND leetcode_id IS NOT NULL
+         ORDER BY submitted_at DESC, id DESC`,
+      )
+      .all() as Row[];
+    return rows.map((r) => ({ id: Number(r.id), leetcodeId: String(r.leetcode_id) }));
+  }
+
   /** Brings in one submission from LeetCode. Returns what changed. */
   importSubmission(s: PastSubmission): "added" | "updated" | "known" {
     const status: AttemptStatus =

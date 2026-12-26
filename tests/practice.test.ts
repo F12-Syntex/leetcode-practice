@@ -116,6 +116,25 @@ describe("sync", () => {
     expect(ids()).toEqual(upTo(90));
   });
 
+  it("collects a late verdict for a submission that is no longer on the first page", async () => {
+    remote.add(1, { status_display: "Pending" });
+    for (let id = 2; id <= 25; id++) remote.add(id);
+    remote.verdict = { state: "PENDING" };
+    await practice.sync();
+    const oldest = () => store.attempts().find((a) => a.leetcodeId === "1");
+    expect(oldest()).toMatchObject({ status: "judging" });
+
+    remote.verdict = { state: "SUCCESS", status_msg: "Accepted" };
+    expect(await practice.sync()).toMatchObject({ added: 0, updated: 1 });
+    expect(oldest()).toMatchObject({ status: "accepted" });
+  });
+
+  it("carries on when LeetCode no longer has a submission it was judging", async () => {
+    remote.add(1, { status_display: "Pending" });
+    remote.override = (p) => (p.endsWith("/check/") ? new Response("", { status: 404 }) : undefined);
+    expect(await practice.sync()).toMatchObject({ added: 1, waitingForDetails: 0 });
+  });
+
   it("isn't fooled by app submissions sitting on top of ones made on the website", async () => {
     remote.add(1);
     await practice.sync();
