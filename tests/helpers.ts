@@ -7,7 +7,7 @@ let id = 0;
 export function attempt(daysAgo: number, over: Partial<Attempt> = {}): Attempt {
   id++;
   return {
-    id, slug: "koko", leetcodeId: String(id), status: "accepted", verdict: "", detail: "", lang: "python3", code: "",
+    id, slug: "koko", leetcodeId: String(id), status: "accepted", checkedBy: "leetcode", verdict: "", detail: "", unsent: "", lang: "python3", code: "",
     submittedAt: NOW - daysAgo * DAY, durationS: 20 * 60, usedHelp: false, runtime: "", memory: "",
     passed: null, total: null, ...over,
   };

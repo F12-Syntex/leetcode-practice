@@ -1,35 +1,7 @@
 import type { Difficulty, ProblemSummary, Skill, Snippet } from "../types";
+import { LeetCodeError } from "./error";
 
 const BASE = "https://leetcode.com";
-
-export type LeetCodeErrorKind =
-  | "signed_out"
-  | "blocked"
-  | "rate_limited"
-  | "not_found"
-  | "paid_only"
-  | "unreachable"
-  | "changed";
-
-const MESSAGES: Record<LeetCodeErrorKind, string> = {
-  signed_out: "LeetCode says you're signed out. Copy a fresh session from your browser into .env.local.",
-  blocked: "LeetCode blocked this request. Submit on leetcode.com, then sync to bring the attempt back.",
-  rate_limited: "LeetCode asked us to slow down. Wait a minute, then try again.",
-  not_found: "LeetCode has no problem at that address.",
-  paid_only: "This problem needs LeetCode Premium.",
-  unreachable: "Couldn't reach LeetCode. Check your connection, then try again.",
-  changed: "LeetCode replied with something this app doesn't recognise. It may have changed how it works.",
-};
-
-export class LeetCodeError extends Error {
-  constructor(
-    readonly kind: LeetCodeErrorKind,
-    options?: ErrorOptions,
-  ) {
-    super(MESSAGES[kind], options);
-    this.name = "LeetCodeError";
-  }
-}
 
 export interface Credentials {
   session: string;
@@ -43,10 +15,12 @@ export interface FetchedProblem {
   title: string;
   difficulty: Difficulty;
   skills: Skill[];
-  /** Raw HTML from LeetCode. Sanitise it before it is stored or shown. */
+  /** Raw HTML from LeetCode. Clean it before it is shown. */
   content: string;
   snippets: Snippet[];
   exampleTests: string;
+  /** JSON that describes the function LeetCode calls. */
+  metaData: string;
 }
 
 export interface Verdict {
@@ -59,7 +33,8 @@ export interface Verdict {
   total: number | null;
 }
 
-export interface RunResult {
+/** What LeetCode's own Run answers. */
+export interface RemoteRun {
   passed: boolean;
   verdict: string;
   detail: string;
@@ -97,7 +72,7 @@ interface Options {
 
 const PROBLEM = `query ($titleSlug: String!) {
   question(titleSlug: $titleSlug) {
-    questionId questionFrontendId title titleSlug content isPaidOnly difficulty exampleTestcases
+    questionId questionFrontendId title titleSlug content isPaidOnly difficulty exampleTestcases metaData
     topicTags { name slug }
     codeSnippets { lang langSlug code }
   }
@@ -165,6 +140,7 @@ export class LeetCodeClient {
         code: text(s.code),
       })),
       exampleTests: text(q.exampleTestcases),
+      metaData: text(q.metaData),
     };
   }
 
@@ -198,7 +174,7 @@ export class LeetCodeClient {
   }
 
   /** Runs code against test input without making a submission. */
-  async run(input: CodeInput & { tests: string }): Promise<RunResult> {
+  async run(input: CodeInput & { tests: string }): Promise<RemoteRun> {
     this.requireSession();
     const started = await this.post(`/problems/${encodeURIComponent(input.slug)}/interpret_solution/`, input.slug, {
       lang: input.lang,

@@ -1,26 +1,242 @@
 @import "tailwindcss";
 
+/*
+ * Every colour, radius and shadow in the app. Each colour has a light and a dark side, and the browser
+ * picks one from `color-scheme`, which follows the system unless Settings says otherwise.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  --app-bg: light-dark(#fff, #141718);
+  --app-pop: light-dark(#fff, #1d2123);
+  --app-glass: light-dark(#ffffffd9, #24292be0);
+  --app-fg: light-dark(#15181a, #eceff0);
+  --app-soft: light-dark(#3d4448, #c2c9cc);
+  --app-mute: light-dark(#626a6f, #9aa4a9);
+  --app-line: light-dark(#e2e5e7, #2b3033);
+  --app-grid: light-dark(#eceeef, #23282a);
+  --app-edge: light-dark(#c3cacd, #434c50);
+  --app-head: light-dark(#fafbfb, #181c1d);
+  --app-hover: light-dark(#f4f6f6, #1c2022);
+  --app-active: light-dark(#eef1f2, #2b3134);
+  --app-track: light-dark(#eff1f2, #202527);
+  --app-empty: light-dark(#e6eaec, #30383b);
+  --app-thumb: light-dark(#fff, #33393c);
+  --app-control: light-dark(#fff, #202527);
+  --app-accent: light-dark(#107c41, #4cc284);
+  --app-accent-press: light-dark(#0c6535, #6bd09a);
+  --app-on-accent: light-dark(#fff, #07130c);
+  --app-tint: light-dark(#e5f2ea, #1d3327);
+  --app-shade: light-dark(#10181433, #0009);
+  --app-ring: light-dark(#107c4133, #4cc28440);
+  --app-ok: light-dark(#177a3d, #57c98b);
+  --app-ok-tint: light-dark(#e9f5ec, #1b2f24);
+  --app-bad: light-dark(#c0342b, #ff8b80);
+  --app-bad-tint: light-dark(#fcefee, #382120);
+  --app-on-bad: light-dark(#fff, #2a0d0a);
+  --app-note: light-dark(#f2f4f5, #212628);
+  --app-kw: light-dark(#8a2fa0, #d59be6);
+  --app-str: light-dark(#1c6e3f, #8fd6a8);
+  --app-num: light-dark(#a14a00, #efb27a);
+  --app-fn: light-dark(#1f5aa8, #8fbcf5);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--app-bg);
+  --color-pop: var(--app-pop);
+  --color-glass: var(--app-glass);
+  --color-fg: var(--app-fg);
+  --color-soft: var(--app-soft);
+  --color-mute: var(--app-mute);
+  --color-line: var(--app-line);
+  --color-grid: var(--app-grid);
+  --color-edge: var(--app-edge);
+  --color-head: var(--app-head);
+  --color-hover: var(--app-hover);
+  --color-active: var(--app-active);
+  --color-track: var(--app-track);
+  --color-empty: var(--app-empty);
+  --color-thumb: var(--app-thumb);
+  --color-control: var(--app-control);
+  --color-accent: var(--app-accent);
+  --color-accent-press: var(--app-accent-press);
+  --color-on-accent: var(--app-on-accent);
+  --color-tint: var(--app-tint);
+  --color-shade: var(--app-shade);
+  --color-ring: var(--app-ring);
+  --color-ok: var(--app-ok);
+  --color-ok-tint: var(--app-ok-tint);
+  --color-bad: var(--app-bad);
+  --color-bad-tint: var(--app-bad-tint);
+  --color-on-bad: var(--app-on-bad);
+  --color-note: var(--app-note);
+
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+
+  --text-tiny: 11.5px;
+  --text-small: 12.5px;
+  --text-body: 14px;
+  --text-title: 16px;
+
+  --spacing-control: 34px;
+  --spacing-row: 34px;
+  --radius-control: 9px;
+  --radius-pop: 12px;
+  --radius-window: 16px;
+  --radius-dock: 19px;
+
+  --shadow-control: inset 0 0 0 1px var(--app-line), 0 1px 2px light-dark(#0f1a140d, #0004);
+  --shadow-focus: inset 0 0 0 1px var(--app-accent), 0 0 0 3px var(--app-ring);
+  --shadow-tile: 0 0 0 1px light-dark(#cbd2d5, #3a4245), 0 1px 2px light-dark(#0f1a140d, #0004);
+  --shadow-lift: 0 0 0 2px var(--app-accent), 0 12px 24px -10px light-dark(#0f1a1450, #000c);
+  --shadow-thumb: 0 0 0 1px light-dark(#0f1a140d, #ffffff0d), 0 1px 3px light-dark(#0f1a1422, #0006);
+  --shadow-float: 0 0 0 1px light-dark(#0f1a1417, #ffffff1c), 0 2px 4px light-dark(#0f1a140a, #0003),
+    0 16px 40px -8px light-dark(#0f1a1433, #000c);
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-slide: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    overflow: hidden;
+    background: var(--app-bg);
+    color: var(--app-fg);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="option"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+  ::placeholder {
+    color: var(--app-mute);
+    opacity: 1;
+  }
+  /* iOS zooms in on fields with smaller text. */
+  @media (pointer: coarse) {
+    input,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+/* Text that comes from LeetCode or Claude, where the tags can't carry classes. */
+@utility prose-app {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  & > * + * {
+    margin-top: 0.7em;
+  }
+  & strong,
+  & b {
+    font-weight: 600;
+  }
+  & code {
+    font-family: var(--font-plex-mono), monospace;
+    font-size: 0.9em;
+    padding: 0.1em 0.35em;
+    border-radius: 5px;
+    background: var(--app-track);
+  }
+  & pre {
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--app-track);
+    font-family: var(--font-plex-mono), monospace;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+  }
+  & pre code {
+    padding: 0;
+    background: none;
+    font-size: inherit;
+  }
+  & ul,
+  & ol {
+    padding-left: 1.4em;
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & li + li {
+    margin-top: 0.3em;
+  }
+  & a {
+    color: var(--app-accent);
+    text-decoration: underline;
+  }
+  & img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 9px;
+    background: #fff;
+  }
+  & h1,
+  & h2,
+  & h3 {
+    font-weight: 600;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes branch-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes edge-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes edge-flow {
+  to {
+    stroke-dashoffset: -15;
+  }
+}
+@keyframes ripple {
+  0% {
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.09, 1.15);
+  }
 }

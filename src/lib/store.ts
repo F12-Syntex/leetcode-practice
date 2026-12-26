@@ -1,38 +1,9 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { PracticeDb, AttemptRow, Session } from "./db";
 import type { PastSubmission, Verdict } from "./leetcode/client";
-import type { Attempt, AttemptStatus, Difficulty, Problem } from "./types";
-
-const SCHEMA = `
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
-CREATE TABLE IF NOT EXISTS problems (
-  slug TEXT PRIMARY KEY, number TEXT NOT NULL, question_id TEXT NOT NULL, title TEXT NOT NULL,
-  difficulty TEXT NOT NULL, skills TEXT NOT NULL, content TEXT NOT NULL, snippets TEXT NOT NULL,
-  example_tests TEXT NOT NULL, fetched_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS attempts (
-  id INTEGER PRIMARY KEY, slug TEXT NOT NULL, leetcode_id TEXT UNIQUE, status TEXT NOT NULL,
-  verdict TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', lang TEXT NOT NULL, code TEXT NOT NULL,
-  submitted_at INTEGER NOT NULL, duration_s INTEGER, used_help INTEGER NOT NULL DEFAULT 0,
-  runtime TEXT NOT NULL DEFAULT '', memory TEXT NOT NULL DEFAULT '', passed INTEGER, total INTEGER,
-  synced INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS attempts_by_problem ON attempts (slug, submitted_at);
-CREATE TABLE IF NOT EXISTS notes (slug TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS unavailable (slug TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS feedback (
-  id INTEGER PRIMARY KEY, slug TEXT NOT NULL, attempt_id INTEGER REFERENCES attempts (id),
-  kind TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL
-);
-`;
+import type { Attempt, AttemptStatus, Problem, RunResult } from "./types";
 
 /** How far apart our clock and LeetCode's may put the same submission. */
 const SAME_SUBMISSION_MS = 10 * 60_000;
-
-type Row = Record<string, string | number | null>;
 
 export interface NewAttempt {
   slug: string;
@@ -43,232 +14,200 @@ export interface NewAttempt {
   usedHelp: boolean;
 }
 
-export interface Feedback {
-  id: number;
-  kind: string;
-  body: string;
-  attemptId: number | null;
-  createdAt: number;
-}
-
+/** Reads and writes the browser's database. */
 export class Store {
-  private readonly db: DatabaseSync;
+  constructor(readonly db: PracticeDb) {}
 
-  constructor(path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.db = new DatabaseSync(path);
-    this.db.exec(SCHEMA);
+  async saveProblem(p: Problem) {
+    await this.db.problems.put(p);
   }
 
-  close() {
-    this.db.close();
+  async problem(slug: string): Promise<Problem | null> {
+    return (await this.db.problems.get(slug)) ?? null;
   }
 
-  saveProblem(p: Problem) {
-    this.db
-      .prepare(
-        `INSERT INTO problems VALUES (?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT (slug) DO UPDATE SET number=excluded.number, question_id=excluded.question_id,
-           title=excluded.title, difficulty=excluded.difficulty, skills=excluded.skills, content=excluded.content,
-           snippets=excluded.snippets, example_tests=excluded.example_tests, fetched_at=excluded.fetched_at`,
-      )
-      .run(p.slug, p.number, p.questionId, p.title, p.difficulty, JSON.stringify(p.skills), p.content,
-        JSON.stringify(p.snippets), p.exampleTests, p.fetchedAt);
-  }
-
-  problem(slug: string): Problem | null {
-    const row = this.db.prepare("SELECT * FROM problems WHERE slug = ?").get(slug) as Row | undefined;
-    return row ? toProblem(row) : null;
-  }
-
-  problems(): Problem[] {
-    return (this.db.prepare("SELECT * FROM problems").all() as Row[]).map(toProblem);
+  /** Takes a problem off the list. Refuses once there are attempts, because those are never lost. */
+  async removeProblem(slug: string) {
+    const { db } = this;
+    await db.transaction("rw", [db.problems, db.attempts, db.drafts, db.sessions, db.notes], async () => {
+      if (await db.attempts.where({ slug }).count()) return;
+      await Promise.all([db.problems.delete(slug), db.drafts.where({ slug }).delete(), db.sessions.delete(slug), db.notes.delete(slug)]);
+    });
   }
 
   /** Problems with attempts whose details have not been fetched yet, newest attempt first. */
-  slugsWithoutProblem(): string[] {
-    const rows = this.db
-      .prepare(
-        `SELECT slug FROM attempts WHERE slug NOT IN (SELECT slug FROM problems) AND slug NOT IN (SELECT slug FROM unavailable)
-         GROUP BY slug ORDER BY MAX(submitted_at) DESC`,
-      )
-      .all() as Row[];
-    return rows.map((r) => String(r.slug));
+  async slugsWithoutProblem(): Promise<string[]> {
+    const known = new Set([
+      ...(await this.db.problems.toCollection().primaryKeys()),
+      ...(await this.db.unavailable.toCollection().primaryKeys()),
+    ]);
+    const slugs = (await this.db.attempts.orderBy("submittedAt").reverse().toArray()).map((a) => a.slug);
+    return [...new Set(slugs)].filter((s) => !known.has(s));
   }
 
   /** Saves an attempt before it goes to LeetCode, so a failed request can't lose it. */
-  addAttempt(a: NewAttempt): number {
-    const { lastInsertRowid } = this.db
-      .prepare(
-        `INSERT INTO attempts (slug, status, lang, code, submitted_at, duration_s, used_help)
-         VALUES (?, 'not_sent', ?, ?, ?, ?, ?)`,
-      )
-      .run(a.slug, a.lang, a.code, a.submittedAt, a.durationS, a.usedHelp ? 1 : 0);
-    return Number(lastInsertRowid);
+  async addAttempt(a: NewAttempt, examples: RunResult | null): Promise<number> {
+    const row: Omit<AttemptRow, "id"> = {
+      ...a,
+      leetcodeId: null,
+      status: examples ? (examples.ok ? "accepted" : "failed") : "unchecked",
+      checkedBy: examples ? "examples" : null,
+      ...describeExamples(examples),
+      unsent: "Not sent yet",
+      runtime: "",
+      memory: "",
+      synced: 0,
+    };
+    return (await this.db.attempts.add(row as AttemptRow)) as number;
   }
 
-  markNotSent(id: number, reason: string) {
-    this.db.prepare("UPDATE attempts SET verdict = ? WHERE id = ? AND leetcode_id IS NULL").run(reason, id);
+  async markUnsent(id: number, reason: string) {
+    await this.db.attempts.where({ id }).and((a) => a.leetcodeId === null).modify({ unsent: reason });
   }
 
-  markJudging(id: number, leetcodeId: string) {
-    this.db.prepare("UPDATE attempts SET status = 'judging', verdict = '', leetcode_id = ? WHERE id = ?").run(leetcodeId, id);
+  async markJudging(id: number, leetcodeId: string) {
+    await this.db.attempts.update(id, { status: "judging", checkedBy: null, verdict: "", detail: "", unsent: "", leetcodeId });
   }
 
-  saveVerdict(id: number, v: Verdict) {
-    this.db
-      .prepare(
-        `UPDATE attempts SET status = ?, verdict = ?, detail = ?, runtime = ?, memory = ?, passed = ?, total = ? WHERE id = ?`,
-      )
-      .run(v.accepted ? "accepted" : "failed", v.verdict, v.detail, v.runtime, v.memory, v.passed, v.total, id);
+  async saveVerdict(id: number, { accepted, ...v }: Verdict) {
+    await this.db.attempts.update(id, { ...v, status: accepted ? "accepted" : "failed", checkedBy: "leetcode" });
   }
 
-  attempt(id: number): Attempt | null {
-    const row = this.db.prepare("SELECT * FROM attempts WHERE id = ?").get(id) as Row | undefined;
-    return row ? toAttempt(row) : null;
+  async attempt(id: number): Promise<Attempt | null> {
+    return (await this.db.attempts.get(id)) ?? null;
   }
 
-  attempts(slug?: string): Attempt[] {
-    const rows = slug
-      ? this.db.prepare("SELECT * FROM attempts WHERE slug = ? ORDER BY submitted_at, id").all(slug)
-      : this.db.prepare("SELECT * FROM attempts ORDER BY submitted_at, id").all();
-    return (rows as Row[]).map(toAttempt);
+  async attempts(slug?: string): Promise<Attempt[]> {
+    const rows = await (slug ? this.db.attempts.where({ slug }) : this.db.attempts).toArray();
+    return rows.sort(byTime);
   }
 
   /** Attempts LeetCode has received but not given a verdict we know of, newest first. */
-  judging(): { id: number; leetcodeId: string }[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, leetcode_id FROM attempts WHERE status = 'judging' AND leetcode_id IS NOT NULL
-         ORDER BY submitted_at DESC, id DESC`,
-      )
-      .all() as Row[];
-    return rows.map((r) => ({ id: Number(r.id), leetcodeId: String(r.leetcode_id) }));
+  async judging(): Promise<{ id: number; leetcodeId: string }[]> {
+    const rows = await this.db.attempts.where({ status: "judging" }).toArray();
+    return rows.sort(byTime).reverse().flatMap(({ id, leetcodeId }) => (leetcodeId ? [{ id, leetcodeId }] : []));
   }
 
   /** Brings in one submission from LeetCode. Returns what changed. */
-  importSubmission(s: PastSubmission): "added" | "updated" | "known" {
+  importSubmission(s: PastSubmission): Promise<"added" | "updated" | "known"> {
+    const { attempts } = this.db;
     const status: AttemptStatus =
       s.verdict === "Accepted" ? "accepted" : !s.verdict || /pending|judging/i.test(s.verdict) ? "judging" : "failed";
+    const judged = {
+      leetcodeId: s.leetcodeId,
+      status,
+      checkedBy: status === "judging" ? null : ("leetcode" as const),
+      verdict: s.verdict,
+      runtime: s.runtime,
+      memory: s.memory,
+      unsent: "",
+      synced: 1 as const,
+    };
 
-    const same = this.db.prepare("SELECT * FROM attempts WHERE leetcode_id = ?").get(s.leetcodeId) as Row | undefined;
-    if (same) this.db.prepare("UPDATE attempts SET synced = 1 WHERE id = ?").run(same.id);
-    if (same && same.status !== "judging") return "known";
+    return this.db.transaction("rw", attempts, async () => {
+      const same = await attempts.where({ leetcodeId: s.leetcodeId }).first();
+      if (same) {
+        if (same.status !== "judging" || status === "judging") {
+          await attempts.update(same.id, { synced: 1 });
+          return "known";
+        }
+        await attempts.update(same.id, judged);
+        return "updated";
+      }
 
-    // LeetCode can receive a submission while its reply to us gets lost. Match it by code and time.
-    const lost = same
-      ? undefined
-      : (this.db
-          .prepare(
-            `SELECT * FROM attempts WHERE leetcode_id IS NULL AND slug = ? AND lang = ? AND code = ?
-             AND ABS(submitted_at - ?) < ? ORDER BY ABS(submitted_at - ?) LIMIT 1`,
-          )
-          .get(s.slug, s.lang, s.code, s.submittedAt, SAME_SUBMISSION_MS, s.submittedAt) as Row | undefined);
+      // LeetCode can receive a submission while its reply to us gets lost. Match it by code and time.
+      const distance = (a: Attempt) => Math.abs(a.submittedAt - s.submittedAt);
+      const [lost] = (
+        await attempts
+          .where({ slug: s.slug })
+          .and((a) => a.leetcodeId === null && a.lang === s.lang && a.code === s.code && distance(a) < SAME_SUBMISSION_MS)
+          .toArray()
+      ).sort((a, b) => distance(a) - distance(b));
+      if (lost) {
+        await attempts.update(lost.id, { ...judged, detail: "", passed: null, total: null });
+        return "updated";
+      }
 
-    const row = same ?? lost;
-    if (row) {
-      if (same && status === "judging") return "known";
-      this.db
-        .prepare("UPDATE attempts SET leetcode_id = ?, status = ?, verdict = ?, runtime = ?, memory = ?, synced = 1 WHERE id = ?")
-        .run(s.leetcodeId, status, s.verdict, s.runtime, s.memory, row.id);
-      return "updated";
-    }
-
-    this.db
-      .prepare(
-        `INSERT INTO attempts (slug, leetcode_id, status, verdict, lang, code, submitted_at, runtime, memory, synced)
-         VALUES (?,?,?,?,?,?,?,?,?,1)`,
-      )
-      .run(s.slug, s.leetcodeId, status, s.verdict, s.lang, s.code, s.submittedAt, s.runtime, s.memory);
-    return "added";
+      await attempts.add({
+        ...judged,
+        slug: s.slug,
+        lang: s.lang,
+        code: s.code,
+        submittedAt: s.submittedAt,
+        detail: "",
+        durationS: null,
+        usedHelp: false,
+        passed: null,
+        total: null,
+      } as AttemptRow);
+      return "added";
+    });
   }
 
   /** Attempts already seen in LeetCode's history. They always form one unbroken run from the newest. */
-  syncedCount(): number {
-    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM attempts WHERE synced = 1").get() as Row).n);
+  syncedCount(): Promise<number> {
+    return this.db.attempts.where({ synced: 1 }).count();
   }
 
-  isSynced(leetcodeId: string): boolean {
-    return this.db.prepare("SELECT 1 FROM attempts WHERE leetcode_id = ? AND synced = 1").get(leetcodeId) !== undefined;
+  async isSynced(leetcodeId: string): Promise<boolean> {
+    return (await this.db.attempts.where({ leetcodeId }).first())?.synced === 1;
   }
 
-  /** Remembers a problem LeetCode won't show us, so it isn't asked for again. */
-  markUnavailable(slug: string) {
-    this.db.prepare("INSERT OR IGNORE INTO unavailable VALUES (?)").run(slug);
+  async markUnavailable(slug: string) {
+    await this.db.unavailable.put({ slug });
   }
 
-  setting(key: string): string | null {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as Row | undefined;
-    return row ? String(row.value) : null;
+  async setting<T>(key: string): Promise<T | undefined> {
+    return (await this.db.settings.get(key))?.value as T | undefined;
   }
 
-  saveSetting(key: string, value: string) {
-    this.db.prepare("INSERT INTO settings VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value=excluded.value").run(key, value);
+  async saveSetting(key: string, value: unknown) {
+    await this.db.settings.put({ key, value });
   }
 
-  note(slug: string): string {
-    const row = this.db.prepare("SELECT body FROM notes WHERE slug = ?").get(slug) as Row | undefined;
-    return row ? String(row.body) : "";
+  async note(slug: string): Promise<string> {
+    return (await this.db.notes.get(slug))?.body ?? "";
   }
 
-  saveNote(slug: string, body: string, now: number) {
-    this.db
-      .prepare(
-        `INSERT INTO notes VALUES (?,?,?) ON CONFLICT (slug) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at`,
-      )
-      .run(slug, body, now);
+  async saveNote(slug: string, body: string, now: number) {
+    await this.db.notes.put({ slug, body, updatedAt: now });
   }
 
-  addFeedback(slug: string, attemptId: number | null, kind: string, body: string, now: number) {
-    this.db
-      .prepare("INSERT INTO feedback (slug, attempt_id, kind, body, created_at) VALUES (?,?,?,?,?)")
-      .run(slug, attemptId, kind, body, now);
+  async draft(slug: string, lang: string): Promise<string | null> {
+    return (await this.db.drafts.get([slug, lang]))?.code ?? null;
   }
 
-  feedback(slug: string): Feedback[] {
-    const rows = this.db.prepare("SELECT * FROM feedback WHERE slug = ? ORDER BY created_at DESC, id DESC").all(slug) as Row[];
-    return rows.map((r) => ({
-      id: Number(r.id),
-      kind: String(r.kind),
-      body: String(r.body),
-      attemptId: r.attempt_id === null ? null : Number(r.attempt_id),
-      createdAt: Number(r.created_at),
-    }));
+  async saveDraft(slug: string, lang: string, code: string, now: number) {
+    await this.db.drafts.put({ slug, lang, code, updatedAt: now });
+  }
+
+  async session(slug: string): Promise<Session | null> {
+    return (await this.db.sessions.get(slug)) ?? null;
+  }
+
+  /** Changes part of a sitting, starting one if there is none. */
+  async updateSession(slug: string, change: (s: Session) => Partial<Session>) {
+    await this.db.transaction("rw", this.db.sessions, async () => {
+      const s = (await this.db.sessions.get(slug)) ?? { slug, lang: "", activeMs: 0, usedHelp: false };
+      await this.db.sessions.put({ ...s, ...change(s) });
+    });
   }
 }
 
-function toProblem(r: Row): Problem {
-  return {
-    slug: String(r.slug),
-    number: String(r.number),
-    questionId: String(r.question_id),
-    title: String(r.title),
-    difficulty: r.difficulty as Difficulty,
-    skills: JSON.parse(String(r.skills)),
-    content: String(r.content),
-    snippets: JSON.parse(String(r.snippets)),
-    exampleTests: String(r.example_tests),
-    fetchedAt: Number(r.fetched_at),
-  };
-}
+const byTime = (a: Attempt, b: Attempt) => a.submittedAt - b.submittedAt || a.id - b.id;
 
-function toAttempt(r: Row): Attempt {
-  const num = (v: string | number | null) => (v === null ? null : Number(v));
+function describeExamples(run: RunResult | null): Pick<Attempt, "verdict" | "detail" | "passed" | "total"> {
+  if (!run) return { verdict: "", detail: "", passed: null, total: null };
+  const passed = run.cases.filter((c) => c.ok !== false).length;
+  const total = run.cases.length;
+  if (run.error) return { verdict: "Error", detail: run.error, passed, total: null };
+  if (run.ok) return { verdict: "Passed the examples", detail: "", passed, total };
+  const bad = run.cases.findIndex((c) => c.ok === false);
+  const { got, expected } = run.cases[bad];
   return {
-    id: Number(r.id),
-    slug: String(r.slug),
-    leetcodeId: r.leetcode_id === null ? null : String(r.leetcode_id),
-    status: r.status as AttemptStatus,
-    verdict: String(r.verdict),
-    detail: String(r.detail),
-    lang: String(r.lang),
-    code: String(r.code),
-    submittedAt: Number(r.submitted_at),
-    durationS: num(r.duration_s),
-    usedHelp: r.used_help === 1,
-    runtime: String(r.runtime),
-    memory: String(r.memory),
-    passed: num(r.passed),
-    total: num(r.total),
+    verdict: `Wrong on example ${bad + 1}`,
+    detail: `Your answer:\n${got}\n\nExpected:\n${expected}`,
+    passed,
+    total,
   };
 }

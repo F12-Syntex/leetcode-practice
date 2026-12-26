@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { buildPrompt } from "@/lib/ai/coach";
-import { isFromThisApp } from "@/lib/same-origin";
+import { buildPrompt, parseBug } from "@/lib/ai/coach";
+import { isFromThisApp } from "@/lib/server/same-origin";
 
 it.each([
   ["localhost:3000", "http://localhost:3000", true],
@@ -14,12 +14,20 @@ it.each([
   expect(isFromThisApp(new Headers({ host, ...(origin ? { origin } : {}) }))).toBe(allowed);
 });
 
-it("gives Claude readable problem text and the verdict", () => {
-  const prompt = buildPrompt({
-    kind: "review", lang: "python3", code: "x = 1",
-    problem: { title: "T", difficulty: "Easy", skills: [], content: "<p>n &lt;= 10<sup>5</sup></p>" } as never,
-    attempt: { verdict: "Wrong Answer", detail: "Input: 3" } as never,
-  });
+const context = { title: "T", difficulty: "Easy", topic: "Stack", text: "n <= 10^5", lang: "python3", code: "a = 1\nb = 2", verdict: "Wrong Answer" } as const;
+
+it("gives Claude the problem, the verdict and the line that was asked about", () => {
+  const prompt = buildPrompt({ ...context, kind: "line", line: 2 });
   expect(prompt).toContain("n <= 10^5");
-  expect(prompt).toContain("Wrong Answer\nInput: 3");
+  expect(prompt).toContain("a = 1\n>>> b = 2");
+  expect(prompt).toContain("<verdict>\nWrong Answer");
+  expect(buildPrompt({ ...context, kind: "hint", line: 2 })).not.toContain(">>>");
+});
+
+it("turns away a fix that points outside the code", () => {
+  const bug = (line: number, from: number, to: number) => JSON.stringify({ line, question: "Why?", fix: { from, to, code: "", why: "" } });
+  expect(parseBug(bug(2, 1, 2), 2)).toMatchObject({ line: 2 });
+  expect(parseBug(bug(3, 1, 2), 2)).toBeNull();
+  expect(parseBug(bug(1, 2, 1), 2)).toBeNull();
+  expect(parseBug("no", 2)).toBeNull();
 });
