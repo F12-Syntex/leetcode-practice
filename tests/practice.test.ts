@@ -1,6 +1,8 @@
+import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LeetCodeClient } from "@/lib/leetcode/client";
-import { cleanHtml, Practice } from "@/lib/practice";
+import { Practice } from "@/lib/practice";
+import { PracticeDb } from "@/lib/db";
 import { Store } from "@/lib/store";
 import { NOW } from "./helpers";
 
@@ -41,18 +43,19 @@ class FakeLeetCode {
 let remote: FakeLeetCode;
 let store: Store;
 let practice: Practice;
+let databases = 0;
 const work = { slug: "koko", lang: "python3", code: "return 1", durationS: 600, usedHelp: false };
 
 beforeEach(() => {
   remote = new FakeLeetCode();
-  store = new Store(":memory:");
+  store = new Store(new PracticeDb(`test-${++databases}`));
   const client = new LeetCodeClient({ credentials: { session: "s", csrf: "c" }, fetch: remote.fetch, sleep: async () => {} });
   practice = new Practice(store, client, () => NOW);
 });
 
 describe("submit", () => {
   it("submits with the internal id and saves the verdict", async () => {
-    const a = await practice.submit(work);
+    const a = await practice.submit(work, null, true);
     expect(a).toMatchObject({ status: "accepted", leetcodeId: "42", durationS: 600, passed: 5 });
     const sent = remote.requests.find((r) => r.path === "/problems/koko/submit/")!;
     expect(JSON.parse(String(sent.init.body))).toEqual({ lang: "python3", question_id: "907", typed_code: "return 1" });
@@ -65,31 +68,31 @@ describe("submit", () => {
     ["offline", () => new Error("offline"), /reach LeetCode/],
   ])("keeps the attempt when %s", async (_name, answer, reason) => {
     remote.override = (p) => (p.endsWith("/submit/") ? answer() : undefined);
-    const a = await practice.submit(work);
-    expect(a.status).toBe("not_sent");
-    expect(a.verdict).toMatch(reason);
-    expect(store.attempts("koko")).toHaveLength(1);
+    const a = await practice.submit(work, null, true);
+    expect(a.status).toBe("unchecked");
+    expect(a.unsent).toMatch(reason);
+    expect(await store.attempts("koko")).toHaveLength(1);
   });
 
   it("collects a verdict that didn't arrive on the next sync, keeping the time taken", async () => {
     remote.override = (p) => (p.endsWith("/check/") ? new Error("offline") : undefined);
-    expect((await practice.submit(work)).status).toBe("judging");
+    expect((await practice.submit(work, null, true)).status).toBe("judging");
     remote.add(42, { status_display: "Wrong Answer" });
     expect(await practice.sync()).toMatchObject({ added: 0, updated: 1 });
-    expect(store.attempts("koko")).toMatchObject([{ status: "failed", durationS: 600, leetcodeId: "42" }]);
+    expect(await store.attempts("koko")).toMatchObject([{ status: "failed", durationS: 600, leetcodeId: "42" }]);
   });
 
   it("matches a submission LeetCode received although its reply was lost", async () => {
     remote.override = (p) => (p.endsWith("/submit/") ? new Error("reset") : undefined);
-    await practice.submit(work);
+    await practice.submit(work, null, true);
     remote.add(77, { code: "return 1", timestamp: NOW / 1000 + 3 });
     await practice.sync();
-    expect(store.attempts("koko")).toMatchObject([{ leetcodeId: "77", status: "accepted", durationS: 600 }]);
+    expect(await store.attempts("koko")).toMatchObject([{ leetcodeId: "77", status: "accepted", durationS: 600 }]);
   });
 });
 
 describe("sync", () => {
-  const ids = () => store.attempts().map((a) => Number(a.leetcodeId)).sort((a, b) => a - b);
+  const ids = async () => (await store.attempts()).map((a) => Number(a.leetcodeId)).sort((a, b) => a - b);
   const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
   it("brings in long history over several syncs without gaps or repeats", async () => {
@@ -98,11 +101,11 @@ describe("sync", () => {
     for (let id = 451; id <= 480; id++) remote.add(id);
     expect(await practice.sync()).toMatchObject({ added: 230, more: true });
     expect(await practice.sync()).toMatchObject({ added: 50, more: false });
-    expect(ids()).toEqual(upTo(480));
+    expect(await ids()).toEqual(upTo(480));
     const before = remote.requests.length;
     expect(await practice.sync()).toMatchObject({ added: 0, more: false });
     expect(remote.requests.length - before).toBe(1);
-  });
+  }, 30_000);
 
   it("leaves no gap when a sync is interrupted", async () => {
     for (const id of upTo(30)) remote.add(id);
@@ -113,7 +116,7 @@ describe("sync", () => {
     await expect(practice.sync()).rejects.toThrow(/reach LeetCode/);
     remote.override = null;
     await practice.sync();
-    expect(ids()).toEqual(upTo(90));
+    expect(await ids()).toEqual(upTo(90));
   });
 
   it("collects a late verdict for a submission that is no longer on the first page", async () => {
@@ -121,12 +124,12 @@ describe("sync", () => {
     for (let id = 2; id <= 25; id++) remote.add(id);
     remote.verdict = { state: "PENDING" };
     await practice.sync();
-    const oldest = () => store.attempts().find((a) => a.leetcodeId === "1");
-    expect(oldest()).toMatchObject({ status: "judging" });
+    const oldest = async () => (await store.attempts()).find((a) => a.leetcodeId === "1");
+    expect(await oldest()).toMatchObject({ status: "judging" });
 
     remote.verdict = { state: "SUCCESS", status_msg: "Accepted" };
     expect(await practice.sync()).toMatchObject({ added: 0, updated: 1 });
-    expect(oldest()).toMatchObject({ status: "accepted" });
+    expect(await oldest()).toMatchObject({ status: "accepted" });
   });
 
   it("carries on when LeetCode no longer has a submission it was judging", async () => {
@@ -139,10 +142,10 @@ describe("sync", () => {
     remote.add(1);
     await practice.sync();
     remote.add(2);
-    await practice.submit(work);
+    await practice.submit(work, null, true);
     remote.add(42, { code: "return 1" });
     await practice.sync();
-    expect(ids()).toEqual([1, 2, 42]);
+    expect(await ids()).toEqual([1, 2, 42]);
   });
 
   it("fetches only a few missing problems at a time", async () => {
@@ -165,16 +168,31 @@ it("opens a problem from the saved copy after the first time", async () => {
   expect(remote.requests).toHaveLength(1);
 });
 
-it("lists what is due and what is weak", async () => {
-  remote.add(1, { timestamp: NOW / 1000 - 20 * 86_400 });
-  await practice.sync();
-  const { due, skills } = practice.overview();
-  expect(due.map((d) => d.problem.slug)).toEqual(["koko"]);
-  expect(skills).toMatchObject([{ slug: "binary-search", solved: 1, enoughData: false }]);
+const examples = (ok: boolean) => ({ ok, error: null, line: null, cases: [{ got: "1", expected: ok ? "1" : "2", ok, printed: "" }] });
+
+it("keeps the result of the examples when LeetCode isn't connected, and sends it later", async () => {
+  const a = await practice.submit(work, examples(false), false);
+  expect(remote.requests).toHaveLength(0);
+  expect(a).toMatchObject({ status: "failed", checkedBy: "examples", verdict: "Wrong on example 1", unsent: expect.stringMatching(/connected/) });
+  expect(await practice.send(a.id)).toMatchObject({ status: "accepted", checkedBy: "leetcode", unsent: "", durationS: 600 });
 });
 
-it("strips anything unsafe from problem text", () => {
-  const html = cleanHtml('<p onclick="x()">a<script>x()</script><img src="https://a.b/c.png" onerror="x()"><a href="javascript:x()">b</a></p>');
-  expect(html).not.toMatch(/script|onclick|onerror/);
-  expect(html).toContain("https://a.b/c.png");
+it("falls back to the built-in copy, then gets LeetCode's id when submitting", async () => {
+  remote.override = () => new Error("offline");
+  const slug = "koko-eating-bananas";
+  expect(await practice.open(slug)).toMatchObject({ source: "builtin", questionId: "" });
+  await expect(practice.open("lru-cache")).rejects.toThrow(/reach LeetCode/);
+  remote.override = null;
+  expect(await practice.submit({ ...work, slug }, examples(true), true)).toMatchObject({ status: "accepted", leetcodeId: "42" });
+  expect(await store.problem(slug)).toMatchObject({ source: "leetcode", questionId: "907" });
+});
+
+it("only removes a problem that has no tries", async () => {
+  await practice.open("koko");
+  await practice.submit(work, null, false);
+  await store.removeProblem("koko");
+  expect(await store.problem("koko")).not.toBeNull();
+  await practice.open("other");
+  await store.removeProblem("other");
+  expect(await store.problem("other")).toBeNull();
 });

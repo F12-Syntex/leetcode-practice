@@ -1,16 +1,6 @@
+import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import type { Attempt, Problem } from "../types";
-
-export const HELP_KINDS = ["hint", "explain", "breakdown", "review"] as const;
-export type HelpKind = (typeof HELP_KINDS)[number];
-
-/** Asking for these before solving means the solve wasn't unaided. */
-export const COUNTS_AS_HELP: Record<HelpKind, boolean> = {
-  hint: true,
-  explain: false,
-  breakdown: true,
-  review: false,
-};
+import type { Bug, CodeContext, HelpKind, HelpRequest } from "./help";
 
 const SYSTEM = `You coach one person who is practising LeetCode to get better at algorithms.
 Write plain, direct English in short paragraphs. Use Markdown, with code in fenced blocks. No headings bigger than ###.
@@ -22,6 +12,10 @@ const TASK: Record<HelpKind, string> = {
 Don't name the full algorithm unless their code already uses it, and don't write any code.`,
   explain: `Explain what the problem is asking in your own words, then walk through one example step by step.
 Point out the constraint that matters most. Don't say how to solve it.`,
+  line: `Explain what the line marked >>> does, using the values from the first example.
+Two or three sentences. If the line has a mistake, ask a question that leads them to it instead of giving the answer.`,
+  cost: `Give the time and space complexity of the code as it is now, and why. Three sentences at most.
+Name what each variable stands for, and say in a few words whether that is fast enough for the limits.`,
   breakdown: `Break the problem into three to five smaller steps they could solve one at a time.
 For each, say what it takes in and what it should produce. Don't write the solution.`,
   review: `Review their solution. Cover, in this order:
@@ -31,24 +25,19 @@ For each, say what it takes in and what it should produce. Don't write the solut
 4. The one or two changes that would improve it most, with short code where it helps.`,
 };
 
-export interface HelpRequest {
-  kind: HelpKind;
-  problem: Problem;
-  lang: string;
-  code: string;
-  attempt: Attempt | null;
+export function buildPrompt({ kind, line, ...context }: HelpRequest): string {
+  return `${describe(context, kind === "line" ? line : 0)}\n\n${TASK[kind]}`;
 }
 
-export function buildPrompt({ kind, problem, lang, code, attempt }: HelpRequest): string {
-  const parts = [
-    `<problem title="${problem.title}" difficulty="${problem.difficulty}" topics="${problem.skills.map((s) => s.name).join(", ")}">\n${htmlToText(problem.content)}\n</problem>`,
-    code.trim() ? `<code language="${lang}">\n${code}\n</code>` : "They haven't written any code yet.",
-  ];
-  if (attempt) {
-    parts.push(`<verdict>\n${[attempt.verdict, attempt.detail].filter(Boolean).join("\n")}\n</verdict>`);
-  }
-  parts.push(TASK[kind]);
-  return parts.join("\n\n");
+function describe({ title, difficulty, topic, text, lang, code, verdict }: CodeContext, marked = 0, numbered = false): string {
+  const lines = code.split("\n").map((l, i) => (i + 1 === marked ? ">>> " : "") + (numbered ? `${i + 1}: ${l}` : l));
+  return [
+    `<problem title="${title}" difficulty="${difficulty}" topic="${topic}">\n${text}\n</problem>`,
+    code.trim() ? `<code language="${lang}">\n${lines.join("\n")}\n</code>` : "They haven't written any code yet.",
+    verdict && `<verdict>\n${verdict}\n</verdict>`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export class CoachError extends Error {}
@@ -57,10 +46,10 @@ export class CoachError extends Error {}
 export async function* coach(
   request: HelpRequest,
   signal?: AbortSignal,
-  client: Anthropic = new Anthropic(),
+  client?: Anthropic,
 ): AsyncGenerator<string> {
   try {
-    const stream = client.beta.messages.stream(
+    const stream = (client ?? new Anthropic()).beta.messages.stream(
       {
         model: "claude-opus-5-6",
         max_tokens: 16_000,
@@ -79,27 +68,85 @@ export async function* coach(
     if (stop_reason === "refusal") throw new CoachError("Claude declined to answer this one.");
     if (stop_reason === "max_tokens") throw new CoachError("The answer was cut short. Try again.");
   } catch (error) {
-    if (error instanceof CoachError || signal?.aborted) throw error;
-    if (error instanceof Anthropic.AuthenticationError) throw new CoachError("Your Anthropic API key was rejected. Check .env.local.");
-    if (error instanceof Anthropic.RateLimitError) throw new CoachError("Claude is busy right now. Wait a moment, then try again.");
-    if (error instanceof Anthropic.APIConnectionError) throw new CoachError("Couldn't reach Claude. Check your connection.");
-    if (error instanceof Anthropic.APIError) throw new CoachError("Claude couldn't answer. Try again.", { cause: error });
-    throw new CoachError("AI feedback isn't set up. Add ANTHROPIC_API_KEY to .env.local.", { cause: error });
+    if (signal?.aborted) throw error;
+    throw explained(error);
   }
 }
 
-function htmlToText(html: string): string {
-  return html
-    .replace(/<sup>(.*?)<\/sup>/g, "^$1")
-    .replace(/<li>/g, "- ")
-    .replace(/<\/(p|pre|li|ul|ol|div)>|<br\s*\/?>/g, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+const BUG_SCHEMA = {
+  type: "object",
+  properties: {
+    line: { type: "integer", description: "The line to look at, by its number." },
+    question: { type: "string", description: "One or two sentences that lead them to the mistake without giving the answer." },
+    fix: {
+      type: "object",
+      properties: {
+        from: { type: "integer", description: "First line to replace." },
+        to: { type: "integer", description: "Last line to replace." },
+        code: { type: "string", description: "The new lines, with their indentation and without line numbers." },
+        why: { type: "string", description: "One sentence on why this is right." },
+      },
+      required: ["from", "to", "code", "why"],
+      additionalProperties: false,
+    },
+  },
+  required: ["line", "question", "fix"],
+  additionalProperties: false,
+};
+
+/** Finds the line a failed solution goes wrong on. */
+export async function findBug(context: CodeContext, signal?: AbortSignal, client?: Anthropic): Promise<Bug> {
+  let reply;
+  try {
+    reply = await (client ?? new Anthropic()).beta.messages.create(
+      {
+        model: "claude-opus-5-6",
+        max_tokens: 16_000,
+        output_config: { effort: "medium", format: { type: "json_schema", schema: BUG_SCHEMA } },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        system: SYSTEM,
+        messages: [
+          {
+            role: "user",
+            content: `${describe(context, 0, true)}
+
+This code failed. Find the first mistake that explains the verdict and the smallest change that puts it right.
+If the approach itself can't work, point at the line where it starts and make the fix the first step of a better one.`,
+          },
+        ],
+      },
+      { signal },
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw explained(error);
+  }
+  if (reply.stop_reason === "refusal") throw new CoachError("Claude declined to answer this one.");
+  const answer = reply.content.find((b) => b.type === "text")?.text ?? "";
+  const bug = reply.stop_reason === "end_turn" ? parseBug(answer, context.code.split("\n").length) : null;
+  if (!bug) throw new CoachError("Claude's answer couldn't be read. Try again.");
+  return bug;
+}
+
+/** Null unless every line it names is in the code. */
+export function parseBug(json: string, lines: number): Bug | null {
+  try {
+    const bug = JSON.parse(json) as Bug;
+    const { from, to } = bug.fix;
+    const inside = [bug.line, from, to].every((n) => Number.isInteger(n) && n >= 1 && n <= lines) && from <= to;
+    return inside && bug.question && typeof bug.fix.code === "string" ? bug : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The error as something that can be shown. */
+function explained(error: unknown): CoachError {
+  if (error instanceof CoachError) return error;
+  if (error instanceof Anthropic.AuthenticationError) return new CoachError("Your Anthropic API key was rejected. Check .env.local.");
+  if (error instanceof Anthropic.RateLimitError) return new CoachError("Claude is busy right now. Wait a moment, then try again.");
+  if (error instanceof Anthropic.APIConnectionError) return new CoachError("Couldn't reach Claude. Check your connection.");
+  if (error instanceof Anthropic.APIError) return new CoachError("Claude couldn't answer. Try again.", { cause: error });
+  return new CoachError("AI help isn't set up. Add ANTHROPIC_API_KEY to .env.local, then restart the app.", { cause: error });
 }

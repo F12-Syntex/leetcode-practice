@@ -1,8 +1,8 @@
 export type Difficulty = "Easy" | "Medium" | "Hard";
 
 export type AttemptStatus =
-  /** Saved here, and LeetCode has not confirmed that it received it. */
-  | "not_sent"
+  /** Saved, but nothing has checked it yet. */
+  | "unchecked"
   /** LeetCode has it but the verdict has not come back yet. */
   | "judging"
   | "accepted"
@@ -19,19 +19,39 @@ export interface Snippet {
   code: string;
 }
 
+/** What LeetCode calls, so that JavaScript can be run in the browser. */
+export interface Signature {
+  name: string;
+  params: { name: string; type: string }[];
+  returns: string;
+  /** The problem asks for a class, tested by a list of method calls. */
+  isClass: boolean;
+}
+
+export interface Case {
+  /** One JSON value per line, in the order of the parameters. */
+  input: string;
+  /** Null when the example's answer could not be read from the text. */
+  expected: string | null;
+}
+
 export interface Problem {
   slug: string;
   /** The number people know the problem by, such as 875. */
   number: string;
-  /** LeetCode's internal id, which submitting needs. It can differ from `number`. */
+  /** LeetCode's internal id, which submitting needs. Empty for a built-in copy. */
   questionId: string;
   title: string;
   difficulty: Difficulty;
   skills: Skill[];
-  /** Sanitised HTML. */
+  /** HTML from LeetCode. Always show it through ProblemText, which cleans it. */
   content: string;
   snippets: Snippet[];
-  exampleTests: string;
+  signature: Signature | null;
+  cases: Case[];
+  /** The answers can come in any order. */
+  anyOrder: boolean;
+  source: "leetcode" | "builtin";
   fetchedAt: number;
 }
 
@@ -49,9 +69,13 @@ export interface Attempt {
   slug: string;
   leetcodeId: string | null;
   status: AttemptStatus;
-  /** LeetCode's own words, such as "Wrong Answer", or why it was not sent. */
+  /** Who gave the verdict. The examples are only a first check. */
+  checkedBy: "leetcode" | "examples" | null;
+  /** Such as "Wrong Answer". */
   verdict: string;
   detail: string;
+  /** Why LeetCode doesn't have it. Empty once it does. */
+  unsent: string;
   lang: string;
   code: string;
   submittedAt: number;
@@ -62,4 +86,21 @@ export interface Attempt {
   memory: string;
   passed: number | null;
   total: number | null;
+}
+
+export interface CaseResult {
+  got: string;
+  expected: string | null;
+  /** Null when there is no known answer to compare with. */
+  ok: boolean | null;
+  printed: string;
+}
+
+export interface RunResult {
+  ok: boolean;
+  /** A crash, a syntax error or a time-out. */
+  error: string | null;
+  /** The line the error came from, when it is known. */
+  line: number | null;
+  cases: CaseResult[];
 }

@@ -1,52 +1,19 @@
-import { coach, CoachError, HELP_KINDS, type HelpKind } from "@/lib/ai/coach";
-import { isFromThisApp } from "@/lib/same-origin";
-import { app } from "@/lib/server";
+import { coach, CoachError } from "@/lib/ai/coach";
+import { parseHelp } from "@/lib/ai/request";
+import { isFromThisApp } from "@/lib/server/same-origin";
 
-const MAX_CODE = 100_000;
-
-interface Body {
-  slug: string;
-  kind: HelpKind;
-  lang: string;
-  code: string;
-  attemptId: number | null;
-}
-
-function parse(value: unknown): Body | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { slug, kind, lang, code, attemptId = null } = value as Record<string, unknown>;
-  if (typeof slug !== "string" || typeof lang !== "string" || typeof code !== "string") return null;
-  if (code.length > MAX_CODE || !HELP_KINDS.includes(kind as HelpKind)) return null;
-  if (attemptId !== null && typeof attemptId !== "number") return null;
-  return { slug, kind: kind as HelpKind, lang, code, attemptId };
-}
-
-/**
- * Streams coaching as lines of JSON: {"text"} for each piece, then {"done"} or {"error"}.
- * A finished answer is saved with the problem.
- */
+/** Streams help as lines of JSON: {"text"} for each piece, then {"done"} or {"error"}. */
 export async function POST(request: Request) {
   if (!isFromThisApp(request.headers)) return Response.json({ error: "Not allowed." }, { status: 403 });
-  const body = parse(await request.json().catch(() => null));
-  if (!body) return Response.json({ error: "That request wasn't understood." }, { status: 400 });
-
-  const { store } = app();
-  const problem = store.problem(body.slug);
-  if (!problem) return Response.json({ error: "Open the problem first." }, { status: 404 });
-  const found = body.attemptId === null ? null : store.attempt(body.attemptId);
-  const attempt = found?.slug === body.slug ? found : null;
+  const help = parseHelp(await request.json().catch(() => null));
+  if (!help) return Response.json({ error: "That request wasn't understood." }, { status: 400 });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (line: object) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
-      let full = "";
       try {
-        for await (const text of coach({ ...body, problem, attempt }, request.signal)) {
-          full += text;
-          send({ text });
-        }
-        store.addFeedback(body.slug, attempt?.id ?? null, body.kind, full, Date.now());
+        for await (const text of coach(help, request.signal)) send({ text });
         send({ done: true });
       } catch (error) {
         if (request.signal.aborted) return;

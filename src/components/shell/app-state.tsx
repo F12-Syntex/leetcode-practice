@@ -1,0 +1,109 @@
+"use client";
+
+import { useLiveQuery } from "dexie-react-hooks";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { Status } from "@/app/api/status/route";
+import { BackupDb, Backups } from "@/lib/backup";
+import { PracticeDb } from "@/lib/db";
+import { remote } from "@/lib/leetcode/remote";
+import { buildLibrary, type Library } from "@/lib/library";
+import { Practice } from "@/lib/practice";
+import { Store } from "@/lib/store";
+import { useAutoBackup } from "./use-auto-backup";
+
+const db = new PracticeDb();
+export const store = new Store(db);
+export const practice = new Practice(store, remote);
+export const backups = new Backups(db, new BackupDb());
+
+export const SETTINGS = { lastOpened: "lastOpened", lang: "lang", hiddenColumns: "hiddenColumns" } as const;
+
+/** Which window is open. There is never more than one. */
+export type OpenWindow = "new" | "settings" | null;
+
+interface AppState {
+  /** Null while the database is being read. */
+  library: Library | null;
+  /** Null until the server has said what is set up. */
+  status: Status | null;
+  /** Set when the browser won't let us store anything. */
+  broken: string;
+  backupProblem: string;
+  window: OpenWindow;
+  show: (w: OpenWindow) => void;
+  /** Opens a problem, adding it to the list if it is new. */
+  open: (slug: string) => void;
+}
+
+const Context = createContext<AppState | null>(null);
+
+const noChanges = () => () => {};
+
+export function useApp(): AppState {
+  const state = useContext(Context);
+  if (!state) throw new Error("useApp needs AppProvider above it");
+  // Parts of a page wake up at different times. One that wakes after the data arrived still has to start
+  // from what the server drew, or React throws its HTML away.
+  const awake = useSyncExternalStore(noChanges, () => true, () => false);
+  return useMemo(() => (awake ? state : { ...state, library: null, status: null, broken: "" }), [awake, state]);
+}
+
+/** A saved setting that updates everywhere when it changes. Undefined while it is being read. */
+export function useSetting<T>(key: string, fallback: T): [T | undefined, (value: T) => void] {
+  const value = useLiveQuery(async () => (await store.setting<T>(key)) ?? fallback, [key]);
+  return [value, useCallback((v: T) => void store.saveSetting(key, v), [key])];
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const [open, show] = useState<OpenWindow>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [tick, setTick] = useState(0);
+  const backupProblem = useAutoBackup(backups);
+
+  // Redo dates change at midnight, so a tab left open has to count again.
+  useEffect(() => {
+    const again = () => document.visibilityState === "visible" && setTick((t) => t + 1);
+    const timer = setInterval(again, 10 * 60_000);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, []);
+
+  useEffect(() => {
+    void navigator.storage?.persist?.();
+    fetch("/api/status", { method: "POST" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setStatus, () => setStatus({ leetcode: false, ai: false }));
+  }, []);
+
+  const read = useLiveQuery(async () => {
+    try {
+      const [problems, attempts, notes] = await Promise.all([db.problems.toArray(), db.attempts.toArray(), db.notes.toArray()]);
+      return { library: buildLibrary(problems, attempts, notes, Date.now()), broken: "" };
+    } catch (error) {
+      return { library: null, broken: error instanceof Error ? error.message : String(error) };
+    }
+  }, [tick]);
+
+  const state = useMemo<AppState>(
+    () => ({
+      library: read?.library ?? null,
+      broken: read?.broken ?? "",
+      status,
+      backupProblem,
+      window: open,
+      show,
+      open: (slug) => {
+        show(null);
+        router.push(`/problems/${slug}`);
+      },
+    }),
+    [read, status, backupProblem, open, router],
+  );
+
+  return <Context value={state}>{children}</Context>;
+}

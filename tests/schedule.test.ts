@@ -20,7 +20,7 @@ describe("gradeSolve", () => {
 
 describe("reviewState", () => {
   it("has nothing to say without judged attempts", () => {
-    const s = reviewState([attempt(1, { status: "not_sent" }), attempt(1, { status: "judging" })], "Medium", NOW);
+    const s = reviewState([attempt(1, { status: "unchecked" }), attempt(1, { status: "judging" })], "Medium", NOW);
     expect(s).toMatchObject({ dueAt: null, recall: 0, solves: [] });
   });
   it("brings an unsolved problem back the next day", () => {

@@ -1,9 +1,10 @@
-import sanitizeHtml from "sanitize-html";
-import { LeetCodeError, type LeetCodeClient, type PastSubmission } from "./leetcode/client";
-import { reviewState, type ReviewState } from "./schedule";
-import { scoreSkills, type SkillScore } from "./skills";
+import { builtIn } from "./builtin";
+import type { LeetCode } from "./leetcode/api";
+import type { FetchedProblem, PastSubmission } from "./leetcode/client";
+import { LeetCodeError } from "./leetcode/error";
+import { acceptsAnyOrder, parseCases, parseSignature } from "./run/cases";
 import type { NewAttempt, Store } from "./store";
-import type { Attempt, Problem } from "./types";
+import type { Attempt, Problem, RunResult } from "./types";
 
 /** Most pages of history one press of Sync reads. There are 20 submissions on a page. */
 const MAX_PAGES = 10;
@@ -11,22 +12,10 @@ const MAX_PAGES = 10;
 const MAX_PROBLEMS = 10;
 /** Most unfinished verdicts one sync asks for. */
 const MAX_VERDICTS = 10;
+/** How long to wait for LeetCode when there is a built-in copy to show instead. */
+const PATIENCE_MS = 6_000;
 
-const HISTORY_DONE = "history_done";
-
-export interface ProblemRecord {
-  problem: Problem;
-  attempts: Attempt[];
-  review: ReviewState;
-}
-
-export interface Overview {
-  /** Longest overdue first. */
-  due: ProblemRecord[];
-  /** Most recently attempted first. */
-  all: ProblemRecord[];
-  skills: SkillScore[];
-}
+const HISTORY_DONE = "historyDone";
 
 export interface SyncResult {
   added: number;
@@ -37,45 +26,86 @@ export interface SyncResult {
   waitingForDetails: number;
 }
 
-/** What the app can do. The interface calls this and never the store or LeetCode directly. */
+/** What the app can do. The screens call this and never the store or LeetCode directly. */
 export class Practice {
   constructor(
-    private readonly store: Store,
-    private readonly leetcode: LeetCodeClient,
+    readonly store: Store,
+    private readonly leetcode: LeetCode,
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Opens a problem from the saved copy, or fetches it once from LeetCode. */
+  /** Opens a problem from the saved copy, or fetches it once. Falls back to a built-in copy. */
   async open(slug: string): Promise<Problem> {
-    const saved = this.store.problem(slug);
+    const saved = await this.store.problem(slug);
     if (saved) return saved;
-    const fetched = await this.leetcode.problem(slug);
-    const problem = { ...fetched, content: cleanHtml(fetched.content), fetchedAt: this.now() };
-    this.store.saveProblem(problem);
+    const spare = builtIn(slug, this.now());
+    if (!spare) return this.fetchProblem(slug);
+
+    const fetched = this.leetcode.problem(slug).then((p) => this.toProblem(p));
+    const late = new Promise<null>((r) => setTimeout(() => r(null), PATIENCE_MS));
+    const problem = (await Promise.race([fetched, late]).catch(() => null)) ?? spare;
+    await this.store.saveProblem(problem);
     return problem;
   }
 
-  async run(input: { slug: string; lang: string; code: string; tests: string }) {
-    const { questionId } = await this.open(input.slug);
-    return this.leetcode.run({ ...input, questionId });
+  /** Gets the problem from LeetCode and replaces the saved copy. */
+  async fetchProblem(slug: string): Promise<Problem> {
+    const problem = this.toProblem(await this.leetcode.problem(slug));
+    await this.store.saveProblem(problem);
+    return problem;
+  }
+
+  search(query: string) {
+    return this.leetcode.search(query);
+  }
+
+  /** LeetCode's own Run, for languages the browser can't run. */
+  async runThere(problem: Problem, lang: string, code: string): Promise<RunResult> {
+    const { questionId, cases, slug } = problem.questionId ? problem : await this.fetchProblem(problem.slug);
+    const r = await this.leetcode.run({ slug, questionId, lang, code, tests: cases.map((c) => c.input).join("\n") });
+    return {
+      ok: r.passed,
+      error: r.detail || (r.answers.length ? null : r.verdict),
+      line: Number(/\bline (\d+)/i.exec(r.detail)?.[1]) || null,
+      cases: r.detail
+        ? []
+        : cases.map((c, i) => {
+            const expected = r.expected[i] ?? c.expected;
+            const got = r.answers[i] ?? "";
+            return { got, expected, ok: r.passed || got === expected, printed: "" };
+          }),
+    };
   }
 
   /** Saves the attempt, submits it, then saves the verdict. The attempt is kept whatever happens. */
-  async submit(input: Omit<NewAttempt, "submittedAt">): Promise<Attempt> {
-    const { questionId } = await this.open(input.slug);
-    const id = this.store.addAttempt({ ...input, submittedAt: this.now() });
+  async submit(input: Omit<NewAttempt, "submittedAt">, examples: RunResult | null, connected: boolean): Promise<Attempt> {
+    const id = await this.store.addAttempt({ ...input, submittedAt: this.now() }, examples);
+    if (!connected) {
+      await this.store.markUnsent(id, "LeetCode isn't connected");
+      return (await this.store.attempt(id))!;
+    }
+    return this.send(id);
+  }
+
+  /** Sends a saved attempt to LeetCode. */
+  async send(id: number): Promise<Attempt> {
+    const attempt = (await this.store.attempt(id))!;
+    if (attempt.leetcodeId) return attempt;
     let sent = false;
     try {
-      const leetcodeId = await this.leetcode.submit({ ...input, questionId });
+      const problem = await this.open(attempt.slug);
+      const { questionId } = problem.questionId ? problem : await this.fetchProblem(attempt.slug);
+      const { slug, lang, code } = attempt;
+      const leetcodeId = await this.leetcode.submit({ slug, lang, code, questionId });
       sent = true;
-      this.store.markJudging(id, leetcodeId);
-      this.store.saveVerdict(id, await this.leetcode.judge(leetcodeId));
+      await this.store.markJudging(id, leetcodeId);
+      await this.store.saveVerdict(id, await this.leetcode.judge(leetcodeId));
     } catch (error) {
       if (!(error instanceof LeetCodeError)) throw error;
       // Once sent, it stays as "judging" and the next sync collects the verdict.
-      if (!sent) this.store.markNotSent(id, error.message);
+      if (!sent) await this.store.markUnsent(id, error.message);
     }
-    return this.store.attempt(id)!;
+    return (await this.store.attempt(id))!;
   }
 
   /**
@@ -83,98 +113,70 @@ export class Practice {
    * history that no sync has reached yet.
    */
   async sync(): Promise<SyncResult> {
+    const { store } = this;
     const result: SyncResult = { added: 0, updated: 0, more: false, waitingForDetails: 0 };
-    const keep = (items: PastSubmission[]) => {
+    const keep = async (items: PastSubmission[]) => {
       for (const item of items) {
-        const change = this.store.importSubmission(item);
+        const change = await store.importSubmission(item);
         if (change !== "known") result[change]++;
       }
     };
 
-    if (this.store.syncedCount() > 0) {
+    if ((await store.syncedCount()) > 0) {
       // Saved only once it joins up with what we have, so an interrupted sync leaves no gap.
       const fresh: PastSubmission[] = [];
       for (let more = true, joined = false; more && !joined; ) {
         const page = await this.leetcode.submissions(fresh.length);
         fresh.push(...page.items);
-        joined = page.items.some((i) => this.store.isSynced(i.leetcodeId));
+        joined = (await Promise.all(page.items.map((i) => store.isSynced(i.leetcodeId)))).some(Boolean);
         more = page.more && page.items.length > 0;
       }
-      keep(fresh);
+      await store.db.transaction("rw", store.db.attempts, () => keep(fresh));
     }
 
-    if (this.store.setting(HISTORY_DONE) === null) {
+    if (!(await store.setting(HISTORY_DONE))) {
       result.more = true;
       for (let i = 0; i < MAX_PAGES && result.more; i++) {
-        const page = await this.leetcode.submissions(this.store.syncedCount());
-        keep(page.items);
+        const page = await this.leetcode.submissions(await store.syncedCount());
+        await store.db.transaction("rw", store.db.attempts, () => keep(page.items));
         result.more = page.more && page.items.length > 0;
       }
-      if (!result.more) this.store.saveSetting(HISTORY_DONE, String(this.now()));
+      if (!result.more) await store.saveSetting(HISTORY_DONE, this.now());
     }
 
     // The history stops at what we already have, so a verdict that came in late needs its own request.
-    for (const { id, leetcodeId } of this.store.judging().slice(0, MAX_VERDICTS)) {
+    for (const { id, leetcodeId } of (await store.judging()).slice(0, MAX_VERDICTS)) {
       try {
         const verdict = await this.leetcode.verdict(leetcodeId);
         if (!verdict) continue;
-        this.store.saveVerdict(id, verdict);
+        await store.saveVerdict(id, verdict);
         result.updated++;
       } catch (error) {
         if (!(error instanceof LeetCodeError) || error.kind !== "not_found") throw error;
       }
     }
 
-    for (const slug of this.store.slugsWithoutProblem().slice(0, MAX_PROBLEMS)) {
+    for (const slug of (await store.slugsWithoutProblem()).slice(0, MAX_PROBLEMS)) {
       try {
-        await this.open(slug);
+        await this.fetchProblem(slug);
       } catch (error) {
         if (!(error instanceof LeetCodeError) || !["not_found", "paid_only"].includes(error.kind)) throw error;
-        this.store.markUnavailable(slug);
+        await store.markUnavailable(slug);
       }
     }
-    result.waitingForDetails = this.store.slugsWithoutProblem().length;
+    result.waitingForDetails = (await store.slugsWithoutProblem()).length;
     return result;
   }
 
-  record(slug: string): ProblemRecord | null {
-    const problem = this.store.problem(slug);
-    if (!problem) return null;
-    const attempts = this.store.attempts(slug);
-    return { problem, attempts, review: reviewState(attempts, problem.difficulty, this.now()) };
-  }
-
-  overview(): Overview {
-    const now = this.now();
-    const bySlug = Map.groupBy(this.store.attempts(), (a) => a.slug);
-    const all = this.store
-      .problems()
-      .map((problem) => {
-        const attempts = bySlug.get(problem.slug) ?? [];
-        return { problem, attempts, review: reviewState(attempts, problem.difficulty, now) };
-      })
-      .filter((r) => r.attempts.length > 0)
-      .sort((a, b) => b.attempts.at(-1)!.submittedAt - a.attempts.at(-1)!.submittedAt);
+  private toProblem({ exampleTests, metaData, ...p }: FetchedProblem): Problem {
+    const signature = parseSignature(metaData);
     return {
-      due: all
-        .filter((r) => r.review.dueAt !== null && r.review.dueAt <= now)
-        .sort((a, b) => a.review.dueAt! - b.review.dueAt!),
-      all,
-      skills: scoreSkills(
-        all.map((r) => ({ difficulty: r.problem.difficulty, skills: r.problem.skills, review: r.review })),
-      ),
+      ...p,
+      signature,
+      cases: parseCases(exampleTests, p.content, signature),
+      anyOrder: acceptsAnyOrder(p.content),
+      source: "leetcode",
+      fetchedAt: this.now(),
     };
   }
-}
-
-/** Problem text is HTML from another site, so keep only the tags it needs. */
-export function cleanHtml(html: string): string {
-  return sanitizeHtml(html, {
-    allowedTags: ["p", "strong", "b", "em", "i", "u", "code", "pre", "sup", "sub", "ul", "ol", "li", "br", "span",
-      "div", "img", "table", "thead", "tbody", "tr", "th", "td", "a"],
-    allowedAttributes: { img: ["src", "alt", "width", "height"], a: ["href", "rel", "target"] },
-    allowedSchemes: ["https"],
-    allowProtocolRelative: false,
-    transformTags: { a: sanitizeHtml.simpleTransform("a", { rel: "noreferrer", target: "_blank" }) },
-  });
 }
