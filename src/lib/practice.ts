@@ -9,6 +9,8 @@ import type { Attempt, Problem } from "./types";
 const MAX_PAGES = 10;
 /** Most missing problem descriptions one sync fetches, so an import never turns into a crawl. */
 const MAX_PROBLEMS = 10;
+/** Most unfinished verdicts one sync asks for. */
+const MAX_VERDICTS = 10;
 
 const HISTORY_DONE = "history_done";
 
@@ -109,6 +111,18 @@ export class Practice {
         result.more = page.more && page.items.length > 0;
       }
       if (!result.more) this.store.saveSetting(HISTORY_DONE, String(this.now()));
+    }
+
+    // The history stops at what we already have, so a verdict that came in late needs its own request.
+    for (const { id, leetcodeId } of this.store.judging().slice(0, MAX_VERDICTS)) {
+      try {
+        const verdict = await this.leetcode.verdict(leetcodeId);
+        if (!verdict) continue;
+        this.store.saveVerdict(id, verdict);
+        result.updated++;
+      } catch (error) {
+        if (!(error instanceof LeetCodeError) || error.kind !== "not_found") throw error;
+      }
     }
 
     for (const slug of this.store.slugsWithoutProblem().slice(0, MAX_PROBLEMS)) {
