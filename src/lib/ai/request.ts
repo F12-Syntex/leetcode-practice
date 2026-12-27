@@ -13,9 +13,10 @@ export function parseContext(value: unknown): CodeContext | null {
 
 export function parseHelp(value: unknown): HelpRequest | null {
   const context = parseContext(value);
-  const { kind, line } = (value ?? {}) as Record<string, unknown>;
+  const { kind, line, about } = (value ?? {}) as Record<string, unknown>;
   if (!context || !HELP_KINDS.includes(kind as HelpKind) || !Number.isInteger(line)) return null;
-  return { ...context, kind: kind as HelpKind, line: line as number };
+  if (typeof about !== "string" || about.length > MAX) return null;
+  return { ...context, kind: kind as HelpKind, line: line as number, about };
 }
 
 export const parseModel = (value: unknown): string => {

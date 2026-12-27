@@ -5,7 +5,7 @@ import { AUTO, isModelId, priceOf } from "@/lib/ai/models";
 import { readModels } from "@/lib/ai/openrouter";
 import { withValue } from "@/lib/server/env-file";
 
-const help: HelpRequest = { kind: "hint", line: 1, title: "T", difficulty: "Easy", topic: "Stack", text: "", lang: "Python3", code: "a = 1", verdict: "" };
+const help: HelpRequest = { kind: "hint", line: 1, about: "", title: "T", difficulty: "Easy", topic: "Stack", text: "", lang: "Python3", code: "a = 1", verdict: "" };
 const sent: { url: string; body: Record<string, unknown> }[] = [];
 let answer: () => Response;
 

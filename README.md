@@ -10,7 +10,7 @@ A web app for practising LeetCode and algorithms. You pick a problem, solve it i
 - **Code** has the problem beside an editor. Run checks the examples, Submit saves the try and sends it to LeetCode. The editor has suggestions, find and replace, folding, several cursors, and marks a mistake once you leave its line.
 - **Tries** lists every attempt, failed ones too, and syncs with LeetCode. The first sync brings in your whole history.
 - **Skills** is a road map of 13 topics in order, with how you're doing in each.
-- **AI help** opens under the line it's about: hints, a line explained, how fast your code is, a review, and the line that made a submission fail.
+- **AI help** opens under the line it's about, one small step at a time: hints, explanations, how fast your code is, a review, and the line that made a submission fail. It writes a note for each problem you solve.
 
 ## Run it
 
@@ -66,6 +66,8 @@ LeetCode has no official API, and its terms forbid automated access. The app con
 ### Turn on AI help
 
 Make a key on [openrouter.ai/keys](https://openrouter.ai/keys), paste it in Settings and pick a model. The app saves the key in `.env.local` on your computer and only its own server reads it. You can also put it there yourself, as in `.env.example`, and restart the app.
+
+Then you can ask for hints and explanations, which come one small step at a time. After you solve a problem, its note is written for you, and what you wrote yourself stays. You can turn that off in Settings.
 
 OpenRouter charges your account for each answer, at the price shown next to the model. The problem and your code go to OpenRouter and the company behind the model you picked.
 

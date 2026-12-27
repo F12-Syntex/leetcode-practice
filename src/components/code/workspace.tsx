@@ -11,6 +11,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { usePhone } from "@/components/ui/use-media";
 import type { CodeContext, HelpKind } from "@/lib/ai/help";
+import { plain } from "@/lib/ai/steps";
 import { clock, minutes } from "@/lib/format";
 import { htmlToText } from "@/lib/html";
 import { topicOf } from "@/lib/library";
@@ -24,6 +25,7 @@ import { NotePane } from "./note-pane";
 import { ProblemPane } from "./problem-pane";
 import { TriesPane } from "./tries-pane";
 import { useActiveTime } from "./use-active-time";
+import { useAutoNote } from "./use-auto-note";
 import { useCheck, type Check } from "./use-check";
 import { useHelp } from "./use-help";
 
@@ -47,6 +49,7 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
   const time = useActiveTime(slug);
   const check = useCheck(problem);
   const help = useHelp(slug);
+  const { note: autoNote, write: writeNote, undo: undoNote, clear: clearNote } = useAutoNote(slug);
 
   const row = library?.bySlug.get(slug);
   const connected = status?.leetcode === "ready";
@@ -84,15 +87,21 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
 
   const submit = async () => {
     help.close();
+    clearNote();
     const code = editor.current!.text();
     await time.save();
     const solved = await check.submit({ lang, code, durationS: Math.round(time.read() / 1000), context, ai: status?.ai ?? false, connected });
-    if (solved) await time.reset();
+    if (!solved) return;
+    await time.reset();
+    // The setting is on until it is turned off.
+    if (status?.ai && (await store.setting<boolean>(SETTINGS.autoNotes)) !== false) void writeNote({ ...context(), code });
   };
 
   const ask = (kind: HelpKind) => {
-    check.closeNote();
-    void help.ask(kind, line, context());
+    // Going through a failed try comes back to it afterwards.
+    if (kind !== "trace") check.closeNote();
+    const found = check.note?.kind === "failed" ? check.note.bug : null;
+    void help.ask(kind, line, context(), kind === "trace" && found ? `Line ${found.line}: ${found.question}` : "");
   };
 
   /** Puts the code of an old try in the editor. Undo brings back what was there. */
@@ -119,12 +128,12 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
     void store.updateSession(slug, () => ({ usedHelp: true }));
   };
   const closeNote = () => {
-    help.close();
+    if (help.answer) return help.close();
     check.closeNote();
   };
   const keepInNote = async (text: string) => {
     const old = await store.note(slug);
-    await store.saveNote(slug, old ? `${old}\n\n${text}` : text, Date.now());
+    await store.saveNote(slug, old ? `${old}\n\n${plain(text)}` : plain(text), Date.now());
     setTab("note");
     closeNote();
   };
@@ -180,7 +189,12 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
             <ProblemPane problem={problem} result={check.result} context={context} />
           </TabPanel>
           <TabPanel value="note" className="flex min-h-0 flex-1 flex-col px-[18px] pt-4 pb-[110px] outline-none">
-            <NotePane slug={slug} title={problem.title} />
+            <NotePane
+              slug={slug}
+              title={problem.title}
+              auto={autoNote}
+              onWrite={status?.ai && row?.attempts.length ? () => void writeNote(context()) : null}
+            />
           </TabPanel>
           <TabPanel value="tries" className="min-h-0 flex-1 overflow-auto px-[18px] pt-4 pb-[110px] outline-none">
             <TriesPane attempts={row?.attempts ?? []} connected={connected} onUse={reuse} onSend={(id) => practice.send(id)} onRemove={remove} />
@@ -222,6 +236,11 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
               onAsk={ask}
               onKeep={keepInNote}
               onNext={() => next && open(next.slug)}
+              onStep={help.goTo}
+              onSimplify={() => void help.simplify()}
+              autoNote={autoNote}
+              onReadNote={() => setTab("note")}
+              onUndoNote={(before) => void undoNote(before)}
               onSetup={() => router.push("/settings")}
               onClose={closeNote}
             />
@@ -252,4 +271,3 @@ function Chip({ check, onClick }: { check: Check; onClick: () => void }) {
     </span>
   );
 }
-

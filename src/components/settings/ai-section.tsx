@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useApp } from "@/components/shell/app-state";
+import { SETTINGS, useApp, useSetting } from "@/components/shell/app-state";
 import { Button } from "@/components/ui/button";
 import { CheckIcon } from "@/components/ui/icons";
+import { Switch } from "@/components/ui/switch";
 import { TextField } from "@/components/ui/text-field";
 import { ModelPicker } from "./model-picker";
 import { Section } from "./section";
@@ -84,7 +85,7 @@ export function AiSection() {
   return (
     <Section
       title="AI help"
-      about="Hints, explanations and reviews from the model you pick. When you ask for help, or a submit fails, the problem and your code go to OpenRouter and the company behind that model. OpenRouter charges your account for it."
+      about="Hints, explanations and reviews from the model you pick. When you ask for help, submit something that fails, or get a note written, the problem and your code go to OpenRouter and the company behind that model. OpenRouter charges your account for it."
     >
       {status && (
         <>
@@ -108,9 +109,23 @@ export function AiSection() {
             </p>
           )}
           {status.ai && <ModelPicker />}
+          {status.ai && <AutoNotes />}
           {!status.ai && <p className="mt-4 max-w-[70ch] text-mute">Without a key you still get the hints written for the 27 built-in problems.</p>}
         </>
       )}
     </Section>
+  );
+}
+
+function AutoNotes() {
+  const [on, setOn] = useSetting(SETTINGS.autoNotes, true);
+  return (
+    <label className="mt-6 flex max-w-[70ch] cursor-pointer items-start gap-4">
+      <span className="flex-1">
+        <span className="font-medium">Write my notes</span>
+        <span className="mt-1 block text-mute">Each time you solve a problem, its note gets the idea, the steps and what to watch out for. What you wrote yourself stays.</span>
+      </span>
+      <Switch checked={on ?? true} disabled={on === undefined} onCheckedChange={setOn} />
+    </label>
   );
 }

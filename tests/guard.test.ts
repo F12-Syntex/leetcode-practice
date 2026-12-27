@@ -35,11 +35,11 @@ it("knows the extension by the id its key gives it", () => {
 const context = { title: "T", difficulty: "Easy", topic: "Stack", text: "n <= 10^5", lang: "python3", code: "a = 1\nb = 2", verdict: "Wrong Answer" } as const;
 
 it("gives the AI the problem, the verdict and the line that was asked about", () => {
-  const prompt = buildPrompt({ ...context, kind: "line", line: 2 });
+  const prompt = buildPrompt({ ...context, kind: "line", line: 2, about: "" });
   expect(prompt).toContain("n <= 10^5");
   expect(prompt).toContain("a = 1\n>>> b = 2");
   expect(prompt).toContain("<verdict>\nWrong Answer");
-  expect(buildPrompt({ ...context, kind: "hint", line: 2 })).not.toContain(">>>");
+  expect(buildPrompt({ ...context, kind: "hint", line: 2, about: "" })).not.toContain(">>>");
 });
 
 it("turns away a fix that points outside the code", () => {

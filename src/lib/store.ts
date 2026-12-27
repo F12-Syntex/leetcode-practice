@@ -1,3 +1,4 @@
+import { mergeNote } from "./auto-note";
 import type { PracticeDb, AttemptRow, Session } from "./db";
 import type { PastSubmission, Verdict } from "./leetcode/client";
 import type { Attempt, AttemptStatus, Problem, RunResult } from "./types";
@@ -183,7 +184,21 @@ export class Store {
   }
 
   async saveNote(slug: string, body: string, now: number) {
-    await this.db.notes.put({ slug, body, updatedAt: now });
+    await this.db.transaction("rw", this.db.notes, async () => {
+      const old = await this.db.notes.get(slug);
+      await this.db.notes.put({ ...old, slug, body, updatedAt: now });
+    });
+  }
+
+  /** Puts a note the AI wrote with your own. Returns the note from before, or null when it was left as it is. */
+  async saveWrittenNote(slug: string, text: string, now: number): Promise<string | null> {
+    return this.db.transaction("rw", this.db.notes, async () => {
+      const old = await this.db.notes.get(slug);
+      const body = mergeNote(old?.body ?? "", old?.written, text);
+      if (body === null) return null;
+      await this.db.notes.put({ slug, body, updatedAt: now, written: text });
+      return old?.body ?? "";
+    });
   }
 
   async draft(slug: string, lang: string): Promise<string | null> {

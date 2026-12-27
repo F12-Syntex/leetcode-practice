@@ -3,9 +3,10 @@
 import type { HelpKind } from "@/lib/ai/help";
 import { redo } from "@/lib/format";
 import type { Listed } from "@/lib/roadmap";
-import { AnswerBody } from "./answer-body";
+import { AnswerNote } from "./answer-note";
 import type { NotePlace } from "./editor";
 import { NoteAction, NoteBox, Thinking } from "./note-box";
+import type { AutoNote } from "./use-auto-note";
 import type { CheckNote } from "./use-check";
 import type { Answer } from "./use-help";
 
@@ -13,11 +14,16 @@ interface Props {
   check: CheckNote | null;
   answer: Answer | null;
   ai: boolean;
+  autoNote: AutoNote;
   dueIn: number | null;
   next: Listed | null;
   onShowFix: () => void;
   onUndoFix: (before: string) => void;
   onAsk: (kind: HelpKind) => void;
+  onStep: (step: number) => void;
+  onSimplify: () => void;
+  onReadNote: () => void;
+  onUndoNote: (before: string) => void;
   onKeep: (text: string) => void;
   onNext: () => void;
   onSetup: () => void;
@@ -31,12 +37,17 @@ const TITLES: Record<HelpKind, (line: number) => string> = {
   line: (n) => `Line ${n}`,
   cost: () => "How fast this is",
   review: () => "Your solution",
+  trace: () => "What your code did",
+  simpler: () => "In simpler words",
+  note: () => "Your note",
 };
 
 const Pre = ({ children }: { children: string }) => <pre className="mt-1 max-h-44 overflow-auto font-mono text-small whitespace-pre-wrap">{children}</pre>;
 
 /** Where the note goes. A fix that went in is no longer a mistake, so its line isn't marked. */
 export function notePlace(check: CheckNote | null, answer: Answer | null): NotePlace | null {
+  // Going through the code by hand belongs where the mistake is.
+  if (answer?.kind === "trace" && check?.kind === "failed") return { line: check.line ?? "end", bad: check.line !== null };
   if (answer) return { line: answer.kind === "line" || answer.kind === "hint" ? answer.line : "end", bad: false };
   if (!check) return null;
   if (check.kind !== "stopped" && check.kind !== "failed") return { line: "end", bad: false };
@@ -55,23 +66,23 @@ export function EditorNote(p: Props) {
   if (p.answer) {
     const { answer } = p;
     return (
-        <NoteBox
-          title={TITLES[answer.kind](answer.line)}
-          actions={
-            !answer.busy && (
-              <>
-                {answer.needsSetup && <NoteAction onClick={p.onSetup}>Turn it on</NoteAction>}
-                {answer.error && <NoteAction onClick={() => p.onAsk(answer.kind)}>Try again</NoteAction>}
-                {answer.kind === "hint" && answer.text && !answer.error && <NoteAction onClick={() => p.onAsk("hint")}>Another hint</NoteAction>}
-                {answer.kind === "review" && answer.text && !answer.error && <NoteAction onClick={() => p.onKeep(answer.text)}>Add to my note</NoteAction>}
-                {close}
-              </>
-            )
-          }
-        >
-          <AnswerBody answer={answer} />
-        </NoteBox>
-);
+      <AnswerNote
+        key={answer.kind}
+        answer={answer}
+        title={TITLES[answer.kind](answer.line)}
+        onAsk={p.onAsk}
+        onStep={p.onStep}
+        onSimplify={p.onSimplify}
+        onSetup={p.onSetup}
+        onClose={p.onClose}
+        more={
+          <>
+            {answer.kind === "hint" && <NoteAction onClick={() => p.onAsk("hint")}>Another hint</NoteAction>}
+            {answer.kind === "review" && <NoteAction onClick={() => p.onKeep(answer.text)}>Add to my note</NoteAction>}
+          </>
+        }
+      />
+    );
   }
 
   const { check } = p;
@@ -112,6 +123,7 @@ export function EditorNote(p: Props) {
             {speed && `It took ${speed}. `}
             {p.dueIn !== null && p.dueIn > 0 && `Do it again ${redo(p.dueIn).toLowerCase()}.`}
           </p>
+          <NoteStatus note={p.autoNote} onRead={p.onReadNote} onUndo={p.onUndoNote} />
           {attempt.unsent && <p className="text-mute">Saved here only. {attempt.unsent.replace(/\.?$/, ".")}</p>}
         </NoteBox>
 );
@@ -125,6 +137,7 @@ export function EditorNote(p: Props) {
         tone={shown && !stale ? "plain" : "bad"}
         actions={
           <>
+            {p.ai && !shown && !check.looking && <NoteAction onClick={() => p.onAsk("trace")}>Walk me through it</NoteAction>}
             {bug && !shown && <NoteAction onClick={p.onShowFix}>Show the fix</NoteAction>}
             {shown && !stale && <NoteAction onClick={() => p.onUndoFix(before)}>Undo</NoteAction>}
             {!bug && !check.looking && <NoteAction onClick={() => p.onAsk("hint")}>Give me a hint</NoteAction>}
@@ -146,3 +159,19 @@ export function EditorNote(p: Props) {
       </NoteBox>
 );
 }
+
+/** How the note that writes itself is doing. */
+function NoteStatus({ note, onRead, onUndo }: { note: AutoNote; onRead: () => void; onUndo: (before: string) => void }) {
+  if (note.state === "idle") return null;
+  if (note.state === "writing") return <Thinking label="Writing your note" />;
+  if (note.state === "failed") return <p className="text-mute">Your note wasn&apos;t written. {note.error}</p>;
+  if (note.state === "kept") return <p className="text-mute">You changed the note from last time, so it stays as it is.</p>;
+  return (
+    <p>
+      Your note is written.{" "}
+      <TextButton onClick={onRead}>Read it</TextButton> or <TextButton onClick={() => onUndo(note.before)}>undo</TextButton>.
+    </p>
+  );
+}
+
+const TextButton = (props: { onClick: () => void; children: string }) => <button type="button" className="font-medium text-accent hover:underline" {...props} />;

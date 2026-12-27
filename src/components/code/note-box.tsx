@@ -6,6 +6,8 @@ import { cx } from "@/components/ui/cx";
 
 interface NoteBoxProps {
   title: string;
+  /** Beside the title, such as which step this is. */
+  aside?: ReactNode;
   tone?: "plain" | "bad" | "good";
   children?: ReactNode;
   actions?: ReactNode;
@@ -14,9 +16,12 @@ interface NoteBoxProps {
 const TONES = { plain: "bg-note", bad: "bg-bad-tint", good: "bg-ok-tint" };
 
 /** Help that opens between two lines of code, or between two parts of the problem. */
-export const NoteBox = ({ title, tone = "plain", children, actions }: NoteBoxProps) => (
+export const NoteBox = ({ title, aside, tone = "plain", children, actions }: NoteBoxProps) => (
   <section aria-label={title} className={cx("my-[5px] mr-4 ml-0.5 max-w-[760px] rounded-[10px] px-[15px] pt-[11px] pb-3 font-sans text-body leading-[1.55] whitespace-normal", TONES[tone])}>
-    <h3 className="font-semibold">{title}</h3>
+    <div className="flex items-baseline justify-between gap-4">
+      <h3 className="font-semibold">{title}</h3>
+      {aside && <span className="shrink-0 text-small text-mute tabular-nums">{aside}</span>}
+    </div>
     <div aria-live="polite">{children}</div>
     {actions && <div className="mt-2.5 flex flex-wrap gap-1.5">{actions}</div>}
   </section>

@@ -65,7 +65,11 @@ Requests go one at a time, and only when you do something: open a problem, searc
 
 ## AI help
 
-The model picked in Settings is asked, through OpenRouter, when you press a help button, and after a submission that failed. An answer opens under the line it's about, and a fix is only shown when you ask for it. `src/lib/ai/openrouter.ts` is the only file that talks to OpenRouter. The choice of model is saved with your data. The key isn't: Settings writes it to `.env.local`. Without a key, the 27 built-in problems still have written hints.
+The model picked in Settings is asked, through OpenRouter, when you press a help button, and after a submission that failed. An answer opens under the line it's about, and a fix is only shown when you ask for it. Longer answers come as steps, shown one at a time (`src/lib/ai/steps.ts`), and any step can be said again in simpler words. Each hint goes a little further than the last. A failed try can be walked through line by line before the fix is shown.
+
+Solving a problem writes its note, unless that's turned off. `src/lib/auto-note.ts` decides where the text goes: it replaces only what it wrote itself, and leaves it alone once you've changed it.
+
+`src/lib/ai/openrouter.ts` is the only file that talks to OpenRouter. The choice of model is saved with your data. The key isn't: Settings writes it to `.env.local`. Without a key, the 27 built-in problems still have written hints.
 
 ## Skill tree
 

@@ -10,6 +10,8 @@ export interface Note {
   slug: string;
   body: string;
   updatedAt: number;
+  /** The part the AI wrote last, to tell whether it was changed since. */
+  written?: string;
 }
 
 export interface Draft {

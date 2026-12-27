@@ -10,14 +10,14 @@ import { LeetCodeError } from "@/lib/leetcode/error";
 import { topicOf } from "@/lib/library";
 import { describeInput } from "@/lib/run/cases";
 import type { Problem, RunResult } from "@/lib/types";
-import { AnswerBody } from "./answer-body";
-import { NoteAction, NoteBox } from "./note-box";
+import { AnswerNote } from "./answer-note";
+import { NoteAction } from "./note-box";
 import { ProblemText } from "./problem-text";
 import { useHelp } from "./use-help";
 
 export function ProblemPane({ problem, result, context }: { problem: Problem; result: RunResult | null; context: () => CodeContext }) {
   const router = useRouter();
-  const { answer, ask, close } = useHelp(problem.slug);
+  const { answer, ask, close, goTo, simplify } = useHelp(problem.slug);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -59,21 +59,16 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
 
       <div className="mt-3.5">
         {answer ? (
-          <NoteBox
+          <AnswerNote
+            answer={answer}
             title={answer.kind === "explain" ? "In plain words" : "Step by step"}
-            actions={
-              !answer.busy && (
-                <>
-                  {answer.needsSetup && <NoteAction onClick={() => router.push("/settings")}>Turn it on</NoteAction>}
-                  {answer.error && button(answer.kind, "Try again")}
-                  {answer.kind === "explain" && !answer.error && !answer.needsSetup && button("breakdown", "Break it down")}
-                  <NoteAction quiet onClick={close}>Got it</NoteAction>
-                </>
-              )
-            }
-          >
-            <AnswerBody answer={answer} />
-          </NoteBox>
+            onAsk={(kind) => void ask(kind, 1, context())}
+            onStep={goTo}
+            onSimplify={() => void simplify()}
+            onSetup={() => router.push("/settings")}
+            onClose={close}
+            more={answer.kind === "explain" && button("breakdown", "How do I solve it?")}
+          />
         ) : (
           <div className="flex gap-1.5">
             {button("explain", "Explain it")}
