@@ -1,5 +1,6 @@
 import { SETTINGS, store } from "@/components/shell/app-state";
 import type { HelpRequest } from "@/lib/ai/help";
+import { addUse, type MonthUse, type Use } from "@/lib/ai/use";
 import { Unusable } from "@/lib/teach/answers";
 
 const FAILED = "Couldn't reach the app's own server. Is it still running?";
@@ -22,10 +23,12 @@ export async function askAi(request: HelpRequest, onText: (text: string) => void
     const lines = waiting.split("\n");
     waiting = lines.pop()!;
     for (const line of lines) {
-      const part: { text?: string; done?: boolean; error?: string } = JSON.parse(line);
+      const part: { text?: string; use?: Use; done?: boolean; error?: string } = JSON.parse(line);
       if (part.error) throw new Error(part.error);
       if (part.done) return text;
-      onText((text += part.text ?? ""));
+      const { use } = part;
+      if (use) void store.updateSetting<MonthUse>(SETTINGS.aiUse, (kept) => addUse(kept, use, Date.now()));
+      if (part.text) onText((text += part.text));
     }
   }
 }

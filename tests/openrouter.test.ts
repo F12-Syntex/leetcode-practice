@@ -3,6 +3,7 @@ import { coach } from "@/lib/ai/coach";
 import type { HelpRequest } from "@/lib/ai/help";
 import { AUTO, isModelId, priceOf } from "@/lib/ai/models";
 import { readModels } from "@/lib/ai/openrouter";
+import { addUse, costText, thisMonth } from "@/lib/ai/use";
 import { withValue } from "@/lib/server/env-file";
 
 const help: HelpRequest = { kind: "note", about: "", redo: "", title: "T", difficulty: "Easy", topic: "Stack", text: "", lang: "Python3", code: "a = 1", verdict: "" };
@@ -47,6 +48,21 @@ it("puts the pieces of a stream together", async () => {
   answer = sse(": OPENROUTER PROCESSING", piece("Use é "), piece("a map."), piece("", "stop"), "data: [DONE]");
   expect(await read("a/holds")).toBe("Use é a map.");
   expect(sent[0].body).toMatchObject({ model: "a/holds", stream: true, max_tokens: 4000 });
+});
+
+it("passes on what an answer cost", async () => {
+  answer = sse(piece("Hi"), piece("", "stop"), `data: ${JSON.stringify({ choices: [], usage: { total_tokens: 194, cost: 0.02 } })}`, "data: [DONE]");
+  const uses: object[] = [];
+  for await (const text of coach(help, AUTO, undefined, (use) => uses.push(use))) expect(text).toBe("Hi");
+  expect(uses).toEqual([{ tokens: 194, cost: 0.02 }]);
+});
+
+it("adds up a month, then starts again", () => {
+  const [dec, jan] = [new Date(2026, 11, 27).getTime(), new Date(2027, 0, 1).getTime()];
+  const kept = addUse(addUse(null, { tokens: 10, cost: 0.001 }, dec), { tokens: 5, cost: 0.02 }, dec);
+  expect(kept).toMatchObject({ month: "2026-12", answers: 2, tokens: 15 });
+  expect([costText(kept.cost), costText(0.001), costText(0)]).toEqual(["$0.02", "less than $0.01", "nothing"]);
+  expect(thisMonth(kept, jan)).toEqual({ month: "2027-01", answers: 0, tokens: 0, cost: 0 });
 });
 
 it("fails when the stream breaks, stops early or is empty", async () => {

@@ -1,5 +1,6 @@
 import "server-only";
 import { AUTO, type Model } from "./models";
+import type { Use } from "./use";
 
 /** Tests put a stand-in here. */
 const base = () => process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
@@ -32,6 +33,8 @@ interface Choice {
 }
 interface Reply {
   choices?: Choice[];
+  /** Comes once, near the end. */
+  usage?: { total_tokens?: number; cost?: number } | null;
   error?: { code?: number | string; message?: string; metadata?: { error_type?: string } };
 }
 
@@ -91,7 +94,7 @@ function checkEnd(reason: string | null | undefined) {
 }
 
 /** The answer in pieces, as it is written. */
-export async function* stream(question: Ask, signal?: AbortSignal): AsyncGenerator<string> {
+export async function* stream(question: Ask, signal?: AbortSignal, onUse: (use: Use) => void = () => {}): AsyncGenerator<string> {
   const reply = await ask(question, signal);
   let end: string | null | undefined;
   let any = false;
@@ -100,6 +103,7 @@ export async function* stream(question: Ask, signal?: AbortSignal): AsyncGenerat
       if (data === "[DONE]") break;
       const part = JSON.parse(data) as Reply;
       if (part.error) throw explain(Number(part.error.code) || 500, part.error);
+      if (part.usage) onUse({ tokens: Number(part.usage.total_tokens) || 0, cost: Number(part.usage.cost) || 0 });
       const choice = part.choices?.[0];
       if (choice?.delta?.content) {
         any = true;

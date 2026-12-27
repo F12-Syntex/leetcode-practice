@@ -60,15 +60,11 @@ export function FailNote({ note, changed, reading, onHelp, onRead, onRun, onClos
               </p>
             )}
           </>
-        ) : reading?.busy ? (
+        ) : reading?.why.busy ? (
           <Thinking label="Working out why" />
-        ) : reading?.error ? (
+        ) : reading?.why.error ? (
           <p>
-            {reading.error} <button type="button" onClick={onRead} className="font-medium underline underline-offset-2">Try again</button>
-          </p>
-        ) : reading?.readAll(note.code) ? (
-          <p>
-            Couldn&apos;t work out why this time. <button type="button" onClick={onRead} className="font-medium underline underline-offset-2">Try again</button>
+            {reading.why.error} <button type="button" onClick={onRead} className="font-medium underline underline-offset-2">Try again</button>
           </p>
         ) : null}
         {changed && <p className="text-soft">This is about your last run. You&apos;ve changed the code since.</p>}

@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { visits, type Trace } from "@/lib/run/moments";
-import type { Reading } from "@/lib/teach/answers";
+import type { Step, Wrong } from "@/lib/teach/answers";
 import { holds } from "@/lib/teach/expression";
+import { runsOf } from "@/lib/teach/follow";
 import { heldBetween, type Held } from "@/lib/teach/held";
 import { draw, type Picture as Drawings, type PicturePlan } from "@/lib/teach/picture";
 import { useEscape } from "@/components/ui/use-escape";
@@ -12,7 +13,8 @@ import { StepCard } from "./step-card";
 import type { ReadingState } from "./use-reading";
 
 interface Open {
-  step: number;
+  /** Its id, which it keeps when the code round it changes. */
+  step: string;
   /** Which time through these lines. Null for the one that matters most. */
   time: number | null;
 }
@@ -34,10 +36,10 @@ function drawLast({ moments }: Trace, plan: PicturePlan, start: number, end: num
   return best;
 }
 
-function look(trace: Trace | null, { steps, wrong }: Reading, { step, time }: Open): Seen {
-  const s = steps[step];
+function look(trace: Trace | null, s: Step, wrong: Wrong | null, time: number | null): Seen {
+  const plan = s.picture ?? [];
   const went = trace ? visits(trace, s.from, s.to) : [];
-  if (!trace || !went.length) return { drawings: draw(s.picture), held: [], time: 0, times: 0 };
+  if (!trace || !went.length) return { drawings: draw(plan), held: [], time: 0, times: 0 };
 
   const here = wrong && wrong.line >= s.from && wrong.line <= s.to ? wrong : null;
   const onLine = (i: number) => trace.moments[i].line === here?.line;
@@ -51,85 +53,80 @@ function look(trace: Trace | null, { steps, wrong }: Reading, { step, time }: Op
   let done = bad ?? end;
   while (done < end && trace.moments[done + 1].line === here?.line) done++;
   const until = at === badTime ? done : end;
-  return { drawings: drawLast(trace, s.picture, start, until), held: heldBetween(trace, start, until), time: at, times: went.length };
+  return { drawings: drawLast(trace, plan, start, until), held: heldBetween(trace, start, until), time: at, times: went.length };
 }
 
 /** How many step colours there are in globals.css. */
 const COLORS = 6;
 
-const written = (lines: number[]) => {
-  const runs = lines.reduce<number[][]>((all, n) => (all.at(-1)?.at(-1) === n - 1 ? [...all.slice(0, -1), [...all.at(-1)!, n]] : [...all, [n]]), []);
-  const text = runs.map((r) => (r.length === 1 ? `${r[0]}` : `${r[0]} to ${r.at(-1)}`)).join(" and ");
-  return { run: runs[0] ?? [], text: `${lines.length === 1 ? "Line" : "Lines"} ${text}` };
-};
-
 /** The steps beside the code, and which one is open. While a mistake is `noted` under the code, its step doesn't say it again. */
-export function useSteps({ read, stale, moved }: ReadingState, shown: boolean, noted: boolean, onHelp: () => void) {
-  const [open, setOpen] = useState<(Open & { at: number }) | null>(null);
-  const [told, setTold] = useState(0);
-  const at = read?.at ?? 0;
-  // A new reading starts closed.
-  const now = shown && read && open?.at === at && open.step < read.reading.steps.length ? open : null;
-  const seen = useMemo(() => (read && now ? look(read.trace, read.reading, now) : null), [read, now]);
+export function useSteps({ read, now, need, wrongIn, drawing }: ReadingState, code: string, shown: boolean, noted: boolean, onHelp: () => void, onDraw: (id: string) => void) {
+  const [open, setOpen] = useState<Open | null>(null);
+  const [told, setTold] = useState("");
+  const wrong = useMemo(() => wrongIn(code), [wrongIn, code]);
+  const steps = shown && now ? now.steps : [];
+  const current = steps.find((s) => s.id === open?.step) ?? null;
+  // What it did when it ran is only true while the code still does the same.
+  const fresh = need.length === 0;
+  const seen = useMemo(() => {
+    const then = read?.steps.find((s) => s.id === open?.step);
+    if (!then) return null;
+    const before = wrong && now ? [...now.at].find(([, line]) => line === wrong.line)?.[0] : undefined;
+    const it = look(fresh ? read!.trace : null, then, wrong && before ? { ...wrong, line: before } : null, open!.time);
+    return { ...it, held: it.held.flatMap((h) => (now?.at.has(h.line) ? [{ line: now.at.get(h.line)!, values: h.values.map((v) => ({ ...v, name: now.names.get(v.name) ?? v.name })) }] : [])) };
+  }, [read, now, open, wrong, fresh]);
 
-  useEscape(now !== null, () => setOpen(null));
+  useEscape(current !== null, () => setOpen(null));
 
-  /** Each step's lines as they are numbered now. */
-  const lines = !shown || !read ? [] : read.reading.steps.map((s) => {
-    if (!moved) return s.lines;
-    const now = s.lines.flatMap((n) => moved.get(n) ?? []);
-    // A step whose lines were changed is about code that is gone, so it goes too.
-    return now.length === s.lines.length ? now : [];
-  });
   const colors: number[] = [];
-  lines.forEach((own, i) => own.forEach((n) => (colors[n] = (i % COLORS) + 1)));
+  steps.forEach((s, i) => s.lines.forEach((n) => (colors[n] = (i % COLORS) + 1)));
+  const has = (s: Step) => wrong !== null && s.lines.includes(wrong.line);
 
-  const cards: Card[] = !shown || !read ? [] : read.reading.steps.flatMap((s, i) => {
-    if (!lines[i].length) return [];
-    const { run, text: where } = written(lines[i]);
-    const { wrong } = read.reading;
-    const bad = !stale && wrong !== null && wrong.line >= s.from && wrong.line <= s.to ? wrong : null;
-    const isOpen = now?.step === i;
-    return [{
-      key: `${at}-${i}`,
-      line: run[0],
-      to: run.at(-1)!,
+  const cards: Card[] = steps.map((s, i) => {
+    const bad = has(s) ? wrong : null;
+    const isOpen = current === s;
+    const run = s.lines.findIndex((n, k) => s.lines[k + 1] !== n + 1);
+    const toggle = () => {
+      if (bad && !isOpen) onHelp();
+      setOpen(isOpen ? null : { step: s.id, time: null });
+      if (!isOpen) onDraw(s.id);
+    };
+    return {
+      key: s.id,
+      line: s.lines[0],
+      to: s.lines[run],
       color: (i % COLORS) + 1,
       node: (
         <StepCard
           number={i + 1}
           color={(i % COLORS) + 1}
           name={s.name}
-          where={where}
-          text={bad && !noted ? (told === at ? bad.tell : bad.ask) : s.does}
+          where={`${s.lines.length === 1 ? "Line" : "Lines"} ${runsOf(s.lines).replace(/, (?=[^,]*$)/, " and ")}`}
+          text={bad && !noted ? (told === bad.ask ? bad.tell : bad.ask) : s.does}
           bad={bad !== null}
-          stale={stale}
           open={isOpen}
-          drawings={isOpen ? seen!.drawings : []}
+          drawing={drawing[s.id] ?? null}
+          drawings={isOpen && seen ? seen.drawings : []}
           time={seen?.time ?? 0}
-          times={isOpen ? seen!.times : 0}
-          onTime={(time) => setOpen({ step: i, time, at })}
-          onToggle={() => {
-            if (bad && !isOpen) onHelp();
-            setOpen(isOpen ? null : { step: i, time: null, at });
-          }}
-          onTell={bad && !noted && told !== at && bad.tell ? () => {
+          times={isOpen && seen ? seen.times : 0}
+          onTime={(time) => setOpen({ step: s.id, time })}
+          onToggle={toggle}
+          onDraw={() => onDraw(s.id)}
+          onTell={bad && !noted && told !== bad.ask && bad.tell ? () => {
             onHelp();
-            setTold(at);
+            setTold(bad.ask);
           } : null}
         />
       ),
-    }];
+    };
   });
 
-  const step = now ? read!.reading.steps[now.step] : null;
-  const wrong = read?.reading.wrong;
   return {
     cards,
     /** The colour of each line, by line number. */
     colors: Array.from(colors, (c) => c ?? 0),
-    focus: step && !stale ? step.lines : null,
-    held: step && !stale ? seen!.held : [],
-    look: step && !stale && wrong && wrong.line >= step.from && wrong.line <= step.to ? wrong.line : null,
+    focus: current ? current.lines : null,
+    held: current && fresh ? (seen?.held ?? []) : [],
+    look: current && has(current) ? wrong!.line : null,
   };
 }

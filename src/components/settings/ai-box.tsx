@@ -7,6 +7,7 @@ import { LightbulbIcon } from "@/components/ui/icons";
 import { Popover } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { TextField } from "@/components/ui/text-field";
+import { costText, thisMonth, type MonthUse } from "@/lib/ai/use";
 import { Box, type BoxProps } from "./map";
 import { ModelPicker } from "./model-picker";
 
@@ -30,6 +31,7 @@ export function AiBox(props: BoxProps) {
             </Popover>
           </ModelPicker>
           <AutoNotes />
+          <Used />
         </>
       )}
       {status && !ready && (
@@ -107,6 +109,24 @@ function KeyForm({ saved, onDone }: { saved?: boolean; onDone?: () => void }) {
         . It&apos;s saved in a file on this computer and isn&apos;t part of your backups.
       </p>
     </form>
+  );
+}
+
+/** So there are no surprises on the bill. */
+function Used() {
+  const [kept] = useSetting<MonthUse | null>(SETTINGS.aiUse, null);
+  const [now] = useState(() => Date.now());
+  const { answers, tokens, cost } = thisMonth(kept, now);
+  return (
+    <p className="border-t border-line pt-3 text-mute">
+      {answers ? (
+        <>
+          This month: <span className="font-medium text-fg tabular-nums">{costText(cost)}</span> for {answers} {answers === 1 ? "answer" : "answers"} ({tokens.toLocaleString("en-GB")} tokens).
+        </>
+      ) : (
+        "Nothing used this month."
+      )}
+    </p>
   );
 }
 

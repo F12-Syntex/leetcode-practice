@@ -180,6 +180,13 @@ export class Store {
     await this.db.settings.put({ key, value });
   }
 
+  /** Works out a new value from the one that is kept, without losing a change made at the same moment. */
+  async updateSetting<T>(key: string, change: (kept: T | undefined) => T) {
+    await this.db.transaction("rw", this.db.settings, async () => {
+      await this.db.settings.put({ key, value: change((await this.db.settings.get(key))?.value as T | undefined) });
+    });
+  }
+
   async note(slug: string): Promise<string> {
     return (await this.db.notes.get(slug))?.body ?? "";
   }

@@ -33,6 +33,7 @@ import { TriesPane } from "./tries-pane";
 import { useAutoNote } from "./use-auto-note";
 import { useCheck, type Check } from "./use-check";
 import { useCodingTime } from "./use-coding-time";
+import { useFollow } from "./use-follow";
 import { useLesson } from "./use-lesson";
 import { useReading } from "./use-reading";
 import { ReviewCard } from "./review-card";
@@ -81,7 +82,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const ai = status?.ai ?? false;
   const starter = problem.snippets.find((s) => s.langSlug === lang)?.code ?? "";
   const blank = !code.trim() || sameCode(code, starter);
-  const reading = useReading(problem, lang, code);
+  const reading = useReading(problem, lang, code, starter);
   const lesson = useLesson(problem, lang, code, walking);
   const speed = useSpeed(problem, lang);
   const { fast } = speed;
@@ -91,13 +92,14 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const countHelp = () => void store.updateSession(slug, () => ({ usedHelp: true }));
   /** The line a question is asked under. */
   const [asking, setAsking] = useState<number | null>(null);
-  /** The reading whose steps were closed. The next one shows its steps again. */
-  const [away, setAway] = useState(0);
-  const wanted = Boolean(shown) && (!reading.read || reading.read.at !== away);
+  /** The steps were closed with Esc. They stay closed, and nothing is read for them, until you ask for them. */
+  const [away, setAway] = useState(false);
+  const wanted = Boolean(shown) && !away;
   const showSteps = wanted && ai && !walking && !fast && !reviewed && !blank;
   /** The code was changed after it was checked, so what the check said may not be true any more. */
   const changedSince = check.checked !== "" && !sameCode(check.checked, code);
-  const steps = useSteps(reading, showSteps, check.note?.kind === "failed", () => !check.passed && countHelp());
+  /** Looking at a problem costs nothing. It starts reading once you write. */
+  const following = showSteps && (reading.read !== null || code !== start.code || check.checked !== "");
 
   const context = useCallback(
     (): CodeContext => ({
@@ -111,6 +113,16 @@ export function Workspace({ problem, start, onLoad }: Props) {
     }),
     [problem, langName, check],
   );
+
+  const steps = useSteps(reading, code, showSteps, check.note?.kind === "failed", () => !check.passed && countHelp(), (id) => void reading.draw(context(), id));
+  const read = () => void reading.start(context(), check.checked === code ? check.failing() : null);
+  const unfinished = useFollow(reading, following, code, editor, read);
+
+  /** Why it failed, and the steps that go with it. */
+  const lookInto = (text: string) => {
+    void reading.explain({ ...context(), code: text }, check.failing());
+    if (shown && !away && !editor.current?.mistake()) void reading.start({ ...context(), code: text }, check.failing());
+  };
 
   const clear = () => {
     speed.close();
@@ -129,8 +141,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     const text = editor.current!.text();
     const result = await check.run(lang, text, connected);
     if (!phone) setTab("problem");
-    // What went wrong is worked out straight away. Code that works is only read when you ask.
-    if (result && !result.ok && !walking) void reading.start({ ...context(), code: text }, check.failing(), "failed");
+    if (result && !result.ok && !walking) lookInto(text);
   };
 
   const submit = async () => {
@@ -141,17 +152,12 @@ export function Workspace({ problem, start, onLoad }: Props) {
     await time.save();
     const tried = await check.submit({ lang, code: text, durationS: time.read() ? Math.ceil(time.read() / 1000) : null, connected });
     if (tried?.status === "accepted" || tried?.status === "failed") setWalking(false);
-    if (tried?.status === "failed") void reading.start({ ...context(), code: text }, check.failing(), "failed");
+    if (tried?.status === "failed") lookInto(text);
     if (tried?.status !== "accepted") return;
     if (ai) void review.start(tried, context(), connected, true);
     await time.reset();
     // The setting is on until it is turned off.
     if (ai && (await store.setting<boolean>(SETTINGS.autoNotes)) !== false) void writeNote({ ...context(), code: text });
-  };
-
-  const read = () => {
-    const known = check.verdict(code) !== "";
-    void reading.start(context(), known && !check.passed ? check.failing() : null, !known ? "unknown" : check.passed ? "works" : "failed");
   };
 
   const learn = () => {
@@ -173,16 +179,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
     editor.current?.element()?.focus({ preventScroll: true });
   };
   const toggleAsk = () => (asking === null ? setAsking(editor.current?.line() ?? 1) : closeAsk());
-  const hideSteps = () => setAway(reading.read?.at ?? 0);
-  /** Back to only the code. */
-  const closeSpeed = () => {
-    speed.close();
-    hideSteps();
-  };
+  const hideSteps = () => setAway(true);
   // In the code Esc is also how you get out of the editor, so it only leaves the lesson from outside it.
   useEscape(walking, leave, (focused) => !focused?.closest(".cm-editor"));
   useEscape(steps.cards.length > 0, hideSteps);
-  useEscape(fast !== null, closeSpeed);
+  useEscape(fast !== null, speed.close);
   useEscape(check.note !== null, check.closeNote);
   useEscape(reviewed !== null, review.close);
 
@@ -250,7 +251,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   }, [showFrom, showTo]);
   const busy = check.busy !== null;
   const lines = code.split("\n").length;
-  const marked = !walking && ai && !blank && reading.read && (reading.changed.length > 0 || !reading.stale);
+  const marked = !walking && ai && !blank && reading.read !== null;
   const all = marked ? Array.from({ length: lines }, (_, i) => i + 1) : [];
   const { changed } = reading;
   const dress = useSame<Dress>({
@@ -332,6 +333,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
             state={ai && (
               <ReadState
                 reading={reading}
+                following={following}
+                unfinished={unfinished}
                 reviewedAt={review.seen?.code === code ? review.seen.at : null}
                 reviewing={reviewed !== null && !reviewed.review && !reviewed.error && reviewed.attempt.code === code}
                 blank={blank}
@@ -339,6 +342,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
                 walking={walking ? (lesson.taught && !lesson.taught.goals ? "when you ask" : "as you type") : null}
                 onRead={() => {
                   review.close();
+                  setAway(false);
+                  setShown(true);
                   read();
                 }}
               />
@@ -347,7 +352,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             onWalk={walk}
             steps={wanted && !reviewed}
             onSteps={ai && !walking ? (on) => {
-              setAway(0);
+              setAway(false);
               if (on) review.close();
               setShown(on);
             } : null}
@@ -381,7 +386,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
               reviewing={reviewed !== null}
               onReview={(a) => void review.start(a, context(), connected, true)}
               onSpeed={seeSpeed}
-              onCloseSpeed={closeSpeed}
+              onCloseSpeed={speed.close}
               ai={ai}
               blank={blank}
               dueIn={row?.dueIn ?? null}
@@ -392,7 +397,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
               onReadNote={() => setTab("note")}
               onUndoNote={(before) => void undoNote(before)}
               onClose={check.closeNote}
-              fail={{ changed: changedSince, reading: ai ? reading : null, onHelp: countHelp, onRead: read, onRun: () => !busy && void run() }}
+              fail={{ changed: changedSince, reading: ai ? reading : null, onHelp: countHelp, onRead: () => void reading.explain(context(), check.failing(), true), onRun: () => !busy && void run() }}
             />
           </Editor>
         </section>

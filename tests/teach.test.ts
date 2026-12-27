@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readHow, readLesson, readPlay, readReading, readReview, readSpeed, readVerdict, readWrongEarly, Unusable } from "@/lib/teach/answers";
+import { readHow, readLesson, readPlay, readReview, readSpeed, readVerdict, readSteps, readWhy, readDrawing, Unusable } from "@/lib/teach/answers";
 import { draw } from "@/lib/teach/picture";
 import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest, goalsOf, momentFor, partsDone } from "@/lib/teach/progress";
@@ -63,23 +63,20 @@ it("turns away answers that can't be used, and says why", () => {
 });
 
 it("keeps steps inside the code and apart from each other", () => {
-  const r = readReading(JSON.stringify({ says: "x", steps: [{ from: 3, to: 5, does: "b" }, { from: 1, to: 3, name: "A", does: "a" }, { from: 6, to: 99, does: "c" }], wrong: { line: 40, ask: "?" } }), 6);
-  expect(r.steps.map((s) => s.lines)).toEqual([[1, 2], [3, 4, 5]]);
-  expect(r.wrong).toBeNull();
-  expect(() => readReading('{"steps": []}', 6)).toThrow(Unusable);
+  const steps = readSteps(JSON.stringify({ steps: [{ from: 3, to: 5, does: "b" }, { from: 1, to: 3, name: "A", does: "a" }, { from: 6, to: 99, does: "c" }] }), 6);
+  expect(steps.map((s) => s.lines)).toEqual([[1, 2], [3, 4, 5]]);
+  expect(() => readSteps('{"steps": []}', 6)).toThrow(Unusable);
 });
 
 it("gives a loop only the lines that no step inside it has", () => {
   const steps = [{ from: 4, to: 8, name: "Loop", does: "a" }, { from: 5, to: 6, does: "b" }, { from: 9, to: 9, does: "c" }, { from: 9, to: 9, does: "d" }];
-  expect(readReading(JSON.stringify({ steps }), 9).steps.map((s) => s.lines)).toEqual([[4, 7, 8], [5, 6], [9]]);
+  expect(readSteps(JSON.stringify({ steps }), 9).map((s) => s.lines)).toEqual([[4, 7, 8], [5, 6], [9]]);
 });
 
-it("finds the mistake before the rest has arrived", () => {
-  const wrong = { line: 2, happened: "It said \"}\".", ask: "What is in {x}?", when: "", tell: "t", more: true };
-  const whole = JSON.stringify({ says: "x", wrong, steps: [] });
-  expect(readWrongEarly(whole.slice(0, 40), 5)).toBeNull();
-  expect(readWrongEarly(whole.slice(0, whole.indexOf('"steps"')), 5)).toEqual(wrong);
-  expect(readWrongEarly('{"wrong": null, "steps": [{"line": 1, "ask": "a"}]}', 5)).toBeNull();
+it("needs a line and a question for a mistake", () => {
+  expect(readWhy('{"line": 2, "ask": "What is in x?", "more": true}', 5)).toMatchObject({ line: 2, tell: "", more: true });
+  expect(() => readWhy('{"line": 40, "ask": "?"}', 5)).toThrow(Unusable);
+  expect(() => readDrawing('{"picture": []}')).toThrow(Unusable);
 });
 
 it("reads an answer to a question, with or without an example", () => {

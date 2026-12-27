@@ -37,11 +37,16 @@ export interface Lesson {
   input: string;
 }
 
-export interface Reading {
-  says: string;
-  /** A step can go round others, as a loop does. `lines` are the ones that are only its own. */
-  steps: { from: number; to: number; lines: number[]; name: string; does: string; picture: PicturePlan }[];
-  wrong: Wrong | null;
+/** A step can go round others, as a loop does. `lines` are the ones that are only its own. */
+export interface Step {
+  id: string;
+  from: number;
+  to: number;
+  lines: number[];
+  name: string;
+  does: string;
+  /** Null until it is asked for. */
+  picture: PicturePlan | null;
 }
 
 /** One mistake: the first one the code runs into. */
@@ -127,39 +132,45 @@ export function readLesson(answer: string): Lesson {
   return { idea: text(raw.idea), time: text(raw.time), space: text(raw.space), parts, run: code(raw.run), input: text(raw.input) };
 }
 
-export function readReading(answer: string, lines: number): Reading {
-  const raw = json(answer);
+/** Shares the lines out. One in several steps belongs to the smallest, which says the most about it. */
+export function share(found: Step[], lines: number): Step[] {
+  const all = [...found].sort((a, b) => a.from - b.from || b.to - a.to);
+  const owner = Array.from({ length: lines + 1 }, (_, n) => all.filter((s) => n >= s.from && n <= s.to).reduce<Step | null>((a, s) => (a && a.to - a.from < s.to - s.from ? a : s), null));
+  return all.map((s) => ({ ...s, lines: owner.flatMap((o, n) => (o === s ? [n] : [])) })).filter((s) => s.lines.length);
+}
+
+/** The steps in an answer, with the ones that were `kept` from before. An answer names those by number when it replaces them. */
+export function readSteps(answer: string, lines: number, kept: Step[] = []): Step[] {
+  const raw = list(json(answer).steps);
   const inside = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= lines;
-  const found = list(raw.steps)
+  const at = Date.now().toString(36);
+  const found = raw
     .filter((s) => inside(s.from) && inside(s.to) && s.from <= s.to && text(s.does))
-    .map((s) => ({ from: s.from as number, to: s.to as number, name: text(s.name) || `Line ${s.from}`, does: text(s.does), picture: readPicture(s.picture) }))
-    .sort((a, b) => a.from - b.from || b.to - a.to);
-  // A line in several steps belongs to the smallest, which says the most about it.
-  const owner = Array.from({ length: lines + 1 }, (_, n) => found.filter((s) => n >= s.from && n <= s.to).reduce<(typeof found)[number] | null>((a, s) => (a && a.to - a.from < s.to - s.from ? a : s), null));
-  const steps = found.map((s) => ({ ...s, lines: owner.flatMap((o, n) => (o === s ? [n] : [])) })).filter((s) => s.lines.length);
-  need(steps.length, `No step named lines from 1 to ${lines}.`);
-  return { says: text(raw.says), steps, wrong: readWrong(raw.wrong, lines) };
+    .map((s, i): Step => {
+      const picture = readPicture(s.picture);
+      return { id: `${at}-${i}`, from: s.from as number, to: s.to as number, lines: [], name: text(s.name) || `Line ${s.from}`, does: text(s.does), picture: picture.length ? picture : null };
+    });
+  need(found.length, `No step named lines from 1 to ${lines}.`);
+  const replaced = new Set(raw.flatMap((s) => (Array.isArray(s.replaces) ? s.replaces : [])));
+  return share([...found, ...kept.filter((_, i) => !replaced.has(i + 1))], lines);
+}
+
+export function readDrawing(answer: string): PicturePlan {
+  const picture = readPicture(json(answer).picture);
+  need(picture.length, `"picture" had no drawing that can be shown.`);
+  return picture;
+}
+
+export function readWhy(answer: string, lines: number): Wrong {
+  const wrong = readWrong(json(answer), lines);
+  need(wrong, `The code failed, so say why, with "line" from 1 to ${lines} and "ask".`);
+  return wrong!;
 }
 
 function readWrong(value: unknown, lines: number): Wrong | null {
   const w = object(value);
   if (!Number.isInteger(w.line) || (w.line as number) < 1 || (w.line as number) > lines || !text(w.ask)) return null;
   return { line: w.line as number, happened: text(w.happened), ask: text(w.ask), when: text(w.when).replace(/^=\s*/, ""), tell: text(w.tell), more: w.more === true };
-}
-
-/** The mistake out of an answer that is still coming in. It's written first, so nobody has to wait for the rest. */
-export function readWrongEarly(sofar: string, lines: number): Wrong | null {
-  const start = /"wrong"\s*:\s*(?=\{)/.exec(sofar);
-  if (!start) return null;
-  const from = start.index + start[0].length;
-  // It has no objects inside it, so the first brace outside a string ends it.
-  const end = /^\{(?:"(?:[^"\\]|\\.)*"|[^"}])*\}/.exec(sofar.slice(from));
-  if (!end) return null;
-  try {
-    return readWrong(JSON.parse(end[0]), lines);
-  } catch {
-    return null;
-  }
 }
 
 export function readSpeed(answer: string): Speed {

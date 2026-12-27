@@ -75,7 +75,7 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **Words** such as "anagram" have a dotted underline in the problem text, and pressing one says what it means. The common ones are written in `src/lib/glossary.ts`, so they need no key. The AI adds the ones that belong to one problem.
 - **Problem in pictures** makes a small puzzle from the problem.
 - **Walk me through it** is a lesson for this problem. Each part asks a question, says why, then has you write that part. It never writes the code into your editor.
-- **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. A step disappears when its lines are changed, because it's about code that's gone.
+- **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. The bar above the code always says whether they are up to date. A step disappears when its lines are changed, because it's about code that's gone. A step's picture is only drawn when you open it.
 - **What went wrong** opens under the code after every failed run or submit. It has the error, its line, the input and what the error means (`src/lib/explain-error.ts`, no key needed). The AI then asks one question about the first mistake, and explains it if you want. Other mistakes wait until that one is fixed.
 - **Review** opens beside your code after every accepted solution, and from Review it on any accepted one in Tries. It gives an honest verdict, then one improvement at a time next to the lines it's about, with the better version and the reason. The full better code, what's good and the comparison are one press away. In a narrow window it goes under those lines. That code is run on the examples first, and the AI gets one more go if it fails. If it couldn't be run, the review says so. If you solved the problem before, in any language, it also says which solution is better and why. Each review is kept.
 - **Redoing** a problem that is due hides your old solutions in Tries until you solve it again. Showing one or opening its review counts as help.
@@ -83,6 +83,16 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **How fast it is** counts how often each line runs as the input grows.
 
 Lessons and readings are kept in the `taught` table, so the same thing is never asked twice. They aren't in backups, because they can be made again.
+
+### Keeping up with your code
+
+Steps follow the code by themselves, and most changes cost nothing.
+
+- `meaning.ts` compares code without its comments, blank lines, spacing and prints, and recognises a name that was only changed for another. `follow.ts` moves the steps along with their lines and works out which lines really need reading.
+- Only those lines are asked about, 4 seconds after you stop typing and at most every 30 seconds. A failed run is read straight away. Code that was read before, such as after an undo, isn't read again.
+- Nothing is asked while a line is unfinished, while the steps are closed, or before you've typed anything.
+- Why a run failed is a question of its own, asked once for the same code and input.
+- Settings shows what this month's answers cost, as OpenRouter reports it. An answer that was cut off isn't counted.
 
 ### Pictures
 

@@ -5,38 +5,50 @@ import { store, useApp } from "@/components/shell/app-state";
 import type { CodeContext } from "@/lib/ai/help";
 import { runsHere, traceHere } from "@/lib/run";
 import type { Trace } from "@/lib/run/moments";
-import { readReading, readWrongEarly, Unusable, type Reading, type Wrong } from "@/lib/teach/answers";
-import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
+import { readDrawing, readSteps, readWhy, type Step, type Wrong } from "@/lib/teach/answers";
+import { follow, onlyThese, runsOf } from "@/lib/teach/follow";
+import { sameMeaning } from "@/lib/teach/meaning";
 import { digest } from "@/lib/teach/progress";
 import type { Case, Problem } from "@/lib/types";
 import { askFor, messageOf } from "./ask-ai";
 
 export interface Read {
-  reading: Reading;
+  steps: Step[];
   /** The code as it was read, and when. */
   code: string;
   at: number;
   /** What it did when it ran, for the pictures. Null when it can't run here. */
   trace: Trace | null;
-  input: string;
+  input: Case;
 }
-
+interface Why {
+  code: string;
+  input: string;
+  wrong: Wrong;
+}
 interface Doing {
   busy: boolean;
   error: string;
+  /** The code it is about. */
+  code: string;
 }
-/** What is known about the code before it is read. */
-export type Outcome = "works" | "failed" | "unknown";
-const IDLE: Doing = { busy: false, error: "" };
+const IDLE: Doing = { busy: false, error: "", code: "" };
+/** Going back to code that was read before costs nothing. */
+const REMEMBER = 8;
 
-/** What the AI knows about your code: which version it read, and what it said about each step. */
-export function useReading(problem: Problem, lang: string, code: string) {
+const NOT_RUN = 'It couldn\'t be run here. Work the values out yourself from this input, and write them out instead of using "=".';
+
+/** What the AI knows about your code. It is carried over as the code changes, and only what is really new is read. */
+export function useReading(problem: Problem, lang: string, code: string, starter: string) {
   const { slug } = problem;
   const { status } = useApp();
-  const [read, setRead] = useState<Read | null>(null);
+  /** Newest first. */
+  const [reads, setReads] = useState<Read[]>([]);
+  const [whys, setWhys] = useState<Why[]>([]);
   const [doing, setDoing] = useState(IDLE);
-  /** The mistake, which arrives before the steps do. */
-  const [early, setEarly] = useState<{ code: string; wrong: Wrong } | null>(null);
+  const [asking, setAsking] = useState(IDLE);
+  /** The steps whose picture is on its way, or couldn't be made. */
+  const [drawing, setDrawing] = useState<Record<string, "busy" | "failed">>({});
   const stop = useRef<AbortController | null>(null);
 
   const watch = useCallback(
@@ -44,84 +56,140 @@ export function useReading(problem: Problem, lang: string, code: string) {
     [problem, lang],
   );
 
-  // What was read last time is still there, as long as the code is.
-  const [first] = useState(code);
   useEffect(() => {
-    let live = true;
+    const control = new AbortController();
+    stop.current = control;
     void (async () => {
-      const kept = await store.taught(slug, "read", lang);
-      if (!kept || !sameCode(kept.code, first)) return;
+      const [read, why] = await Promise.all([store.taught(slug, "read", lang), store.taught(slug, "why", lang)]);
       try {
-        const { answer, input, works } = JSON.parse(kept.answer) as { answer: string; input: Case; works: boolean };
-        const reading = readReading(answer, kept.code.split("\n").length);
-        const trace = await watch(kept.code, input);
-        if (live) setRead((now) => now ?? { reading: works ? { ...reading, wrong: null } : reading, code: kept.code, at: kept.at, trace, input: input.input });
+        if (read) {
+          const { steps, answer, input } = JSON.parse(read.answer) as { steps?: Step[]; answer?: string; input: Case };
+          // Versions before 0.22 kept the answer itself.
+          const known = steps ?? readSteps(answer ?? "", read.code.split("\n").length);
+          const trace = await watch(read.code, input);
+          if (!control.signal.aborted) setReads((all) => [...all, { steps: known, code: read.code, at: read.at, trace, input }]);
+        }
+        if (why && !control.signal.aborted) setWhys((all) => [...all, JSON.parse(why.answer) as Why]);
       } catch {
-        // An answer from an older version. It is asked for again when it is needed.
+        // From a version that kept it another way. It is asked for again when it is needed.
       }
     })();
-    return () => {
-      live = false;
-    };
-  }, [slug, lang, first, watch]);
+    return () => control.abort();
+  }, [slug, lang, watch]);
 
-  useEffect(() => () => stop.current?.abort(), []);
+  /** The reading that knows the most about this code. */
+  const best = useMemo(() => {
+    const all = reads.map((read) => ({ read, now: follow(read.steps, read.code, code, lang, starter) }));
+    return all.reduce<(typeof all)[number] | null>((a, b) => (a && a.now.need.length <= b.now.need.length ? a : b), null);
+  }, [reads, code, lang, starter]);
+  const first = useMemo(() => follow([], starter, code, lang, starter), [code, lang, starter]);
+  /** Nothing of it holds any more, so it is like code that was never read. */
+  const lost = !best || (best.now.steps.length === 0 && best.now.need.length > 0);
+  const need = lost ? first.need : best.now.need;
 
-  /** Reads the code. `failing` is the input it went wrong on, which is the one worth watching. */
-  const start = useCallback(
-    async (context: CodeContext, failing: Case | null, outcome: Outcome) => {
-      if (!status?.ai || !context.code.trim()) return;
-      stop.current?.abort();
-      const control = new AbortController();
-      stop.current = control;
-      const works = outcome === "works";
-      setEarly(null);
-      setDoing({ busy: true, error: "" });
-      const input = failing ?? problem.cases[0] ?? { input: "", expected: null };
-      try {
-        const trace = await watch(context.code, input);
-        const about = trace ? `Input:\n${input.input}\n\n${digest(trace)}` : `It couldn't be run here. Write out the values in the pictures yourself, from this input, instead of using "=".\n\nInput:\n${input.input}`;
-        const lines = context.code.split("\n").length;
-        let found = false;
-        let asked = false;
-        const read = (text: string) => {
-          const reading = readReading(text, lines);
-          // Asked for once more. After that the steps are still worth having.
-          if (outcome === "failed" && !reading.wrong && !asked) {
-            asked = true;
-            throw new Unusable("The code failed, so \"wrong\" has to say why, with \"line\" and \"ask\".");
-          }
-          return reading;
-        };
-        const { value, answer } = await askFor({ ...context, kind: "read", about }, read, {
-          signal: control.signal,
-          onText: (text) => {
-            if (works || found) return;
-            const wrong = readWrongEarly(text, lines);
-            if (!wrong || control.signal.aborted) return;
-            found = true;
-            setEarly({ code: context.code, wrong });
-          },
-        });
-        const at = Date.now();
-        if (control.signal.aborted) return;
-        setRead({ reading: works ? { ...value, wrong: null } : value, code: context.code, at, trace, input: input.input });
-        setDoing(IDLE);
-        await store.saveTaught({ slug, kind: "read", lang, code: context.code, answer: JSON.stringify({ answer, input, works }), at });
-      } catch (error) {
-        if (!control.signal.aborted) setDoing({ busy: false, error: messageOf(error) });
-      }
+  const keep = useCallback(
+    (read: Read) => {
+      setReads((all) => [read, ...all].slice(0, REMEMBER));
+      return store.saveTaught({ slug, kind: "read", lang, code: read.code, answer: JSON.stringify({ steps: read.steps, input: read.input }), at: read.at });
     },
-    [status, problem, slug, lang, watch],
+    [slug, lang],
   );
 
-  const changed = useMemo(() => (read && read.code !== code ? changedLines(read.code, code) : []), [read, code]);
-  /** Where the lines that were read are now, by their old numbers. Null while nothing changed. */
-  const moved = useMemo(() => (read && read.code !== code ? movedLines(read.code, code) : null), [read, code]);
-  const stale = read !== null && !sameCode(read.code, code);
+  /** Reads what is new. If the code changes in the meantime, the answer is carried over like any other. */
+  const start = useCallback(
+    async (context: CodeContext, failing: Case | null) => {
+      const signal = stop.current?.signal;
+      if (!status?.ai || !need.length || !signal || doing.busy || context.code !== code) return;
+      const known = lost ? null : best;
+      setDoing({ busy: true, error: "", code });
+      try {
+        const lines = code.split("\n").length;
+        const about = known ? onlyThese(known.now) : "";
+        const { value } = await askFor({ ...context, verdict: "", kind: "read", about }, (text) => readSteps(text, lines, known?.now.steps), { signal });
+        const input = failing ?? known?.read.input ?? problem.cases[0] ?? { input: "", expected: null };
+        const trace = await watch(code, input);
+        if (signal.aborted) return;
+        setDoing(IDLE);
+        await keep({ steps: value, code, at: Date.now(), trace, input });
+      } catch (error) {
+        if (!signal.aborted) setDoing({ busy: false, error: messageOf(error), code });
+      }
+    },
+    [status, need, doing, code, lost, best, problem, watch, keep],
+  );
+
+  /** Works out why the code failed. The same failure is only looked at once, unless you ask `again`. */
+  const explain = useCallback(
+    async (context: CodeContext, failing: Case | null, again = false) => {
+      const signal = stop.current?.signal;
+      const input = failing?.input ?? "";
+      if (!status?.ai || !signal) return;
+      if (!again && whys.some((w) => w.input === input && sameMeaning(w.code, context.code, lang))) return;
+      setAsking({ busy: true, error: "", code: context.code });
+      try {
+        const trace = failing && (await watch(context.code, failing));
+        const about = trace ? `Input:\n${input}\n\n${digest(trace)}` : "";
+        const { value } = await askFor({ ...context, kind: "why", about }, (text) => readWhy(text, context.code.split("\n").length), { signal });
+        if (signal.aborted) return;
+        const why = { code: context.code, input, wrong: value };
+        setWhys((all) => [why, ...all].slice(0, REMEMBER));
+        setAsking(IDLE);
+        await store.saveTaught({ slug, kind: "why", lang, code: context.code, answer: JSON.stringify(why), at: Date.now() });
+      } catch (error) {
+        if (!signal.aborted) setAsking({ busy: false, error: messageOf(error), code: context.code });
+      }
+    },
+    [status, whys, slug, lang, watch],
+  );
+
+  /** Draws one step, the first time it is opened. */
+  const draw = useCallback(
+    async (context: CodeContext, id: string) => {
+      const signal = stop.current?.signal;
+      const read = reads.find((r) => r === best?.read);
+      const step = read?.steps.find((s) => s.id === id);
+      if (!status?.ai || !signal || !read || !step || step.picture || drawing[id] === "busy") return;
+      setDrawing((all) => ({ ...all, [id]: "busy" }));
+      try {
+        const about = `${step.name}, lines ${runsOf(step.lines)}. ${step.does}\n\nInput:\n${read.input.input}\n\n${read.trace ? digest(read.trace) : NOT_RUN}`;
+        const { value: picture } = await askFor({ ...context, code: read.code, verdict: "", kind: "draw", about }, readDrawing, { signal });
+        if (signal.aborted) return;
+        const drawn = (r: Read): Read => ({ ...r, steps: r.steps.map((s) => (s.id === id ? { ...s, picture } : s)) });
+        // The code may have been read again since, with this step still in it.
+        setReads((all) => all.map(drawn));
+        setDrawing((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)));
+        const kept = await store.taught(slug, "read", lang);
+        if (kept) {
+          const now = JSON.parse(kept.answer) as Read;
+          if (now.steps) await store.saveTaught({ ...kept, answer: JSON.stringify(drawn(now)) });
+        }
+      } catch {
+        if (!signal.aborted) setDrawing((all) => ({ ...all, [id]: "failed" }));
+      }
+    },
+    [status, reads, best, drawing, slug, lang],
+  );
+
   /** The mistake in this code, as soon as it is known. */
-  const wrongIn = useCallback((text: string): Wrong | null => (early?.code === text ? early.wrong : read && sameCode(read.code, text) ? read.reading.wrong : null), [early, read]);
-  const readAll = (text: string) => read !== null && sameCode(read.code, text);
-  return { read, wrongIn, readAll, changed, moved, stale, start, ...doing };
+  const wrongIn = useCallback((text: string): Wrong | null => {
+    const why = whys.find((w) => w.code === text) ?? whys.find((w) => sameMeaning(w.code, text, lang));
+    if (!why || why.code === text) return why?.wrong ?? null;
+    return { ...why.wrong, line: follow([], why.code, text, lang, "").at.get(why.wrong.line) ?? why.wrong.line };
+  }, [whys, lang]);
+
+  return {
+    read: lost ? null : best.read,
+    now: lost ? null : best.now,
+    need,
+    /** Lines that aren't read yet, by line number. */
+    changed: lost ? [] : best.now.changed,
+    start,
+    explain,
+    draw,
+    drawing,
+    wrongIn,
+    why: asking,
+    ...doing,
+  };
 }
 export type ReadingState = ReturnType<typeof useReading>;

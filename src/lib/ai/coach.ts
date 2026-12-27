@@ -1,6 +1,7 @@
 import "server-only";
 import type { HelpKind, HelpRequest } from "./help";
 import { stream } from "./openrouter";
+import type { Use } from "./use";
 
 const SYSTEM = `You help one person get back into LeetCode. They solved hard problems a few years ago and are out of practice, so this is a refresher and not a first lesson. Name a known technique or data structure and remind them of the detail that matters. Don't explain what a loop or an array is. They want to think for themselves, so ask before you tell, and be direct about what could be better.
 Write plain, everyday English in short sentences. When a term isn't common, say what it means in a few words. Never use dashes to join sentences.
@@ -68,19 +69,23 @@ ${JSON_ONLY}
 
   read: `Read their code and describe it as steps that go beside it. The code has line numbers.
 ${JSON_ONLY}
-{
-  "says": "one sentence on what the code does as a whole. If the verdict says it works, say that first",
-  "wrong": null,
-  "steps": [{"from", "to", "name", "does", "picture"}]
-}
-Use two to six steps, in the order of the lines. "from" and "to" are line numbers. Each step gets its own colour on its lines, so together the steps cover every line that does something. For a loop with steps of its own inside, the step for the loop is only about going round, and the lines inside belong to the inner steps. "name" is two to five words. "does" is one short sentence in everyday words about what those lines are for, not a reading of the syntax. "picture" shows what the step works with.
-Describe what the code does, not what it should do. Don't suggest anything else.
-If the verdict says the code failed, or it crashes, "wrong" is {"line", "happened", "ask", "when", "tell", "more"}. It is about one mistake: the first one the code runs into. If it stops with an error, that is what stops it, on the line the verdict names. If there are other mistakes, don't mention them anywhere. Set "more" to true, and they come up after this one is fixed.
-- "line" is the line to look at. "when" is an expression that is true at the moment it goes wrong, such as "left > seen.get(c)", or "".
+{"steps": [{"from", "to", "name", "does"}]}
+Use two to six steps for a whole solution, in the order of the lines. "from" and "to" are line numbers. Each step gets its own colour on its lines, so together the steps cover every line that does something. For a loop with steps of its own inside, the step for the loop is only about going round, and the lines inside belong to the inner steps. "name" is two to five words. "does" is one short sentence in everyday words about what those lines are for, not a reading of the syntax.
+Describe what the code does, not what it should do. It may be half finished. Don't suggest anything, and don't point out mistakes.`,
+
+  why: `Their code failed. Find the first mistake it runs into. The code has line numbers.
+${JSON_ONLY}
+{"line", "happened", "ask", "when", "tell", "more"}
+It is about one mistake. If the code stops with an error, that is what stops it, on the line the verdict names. If there are other mistakes, don't mention them anywhere. Set "more" to true, and they come up after this one is fixed.
+- "line" is the line to look at. "when" is a JavaScript expression over the code's variables that is true at the moment it goes wrong, such as "left > seen.get(c)", or "".
 - "happened" says what went wrong as a plain fact, with the real values, in one or two short sentences. It isn't a question. Such as "For \"rat\" and \"car\" your code gave true, because line 12 compares the word with itself."
 - "ask" is one easy question about that one thing, at most 15 words, that they can answer by looking at the line. Ask for one fact, never two things joined with "and". It must not give the answer away. Such as "What is in \`count\` the first time the loop gets to line 7?"
 - "tell" is for when the question didn't help, so be direct. Two or three short sentences: why it goes wrong, then what the line should do instead, in words and not in code.
-If the approach itself can't work, say so in "happened" and "tell". If nothing says it failed, "wrong" is null, even if you see something to improve.
+If the approach itself can't work, say so in "happened" and "tell".`,
+
+  draw: `Draw what one step of their code works with, so that it can be seen at a glance. The code has line numbers.
+${JSON_ONLY}
+{"picture": [...]}
 ${PICTURES}
 ${LIVE}`,
 
@@ -142,40 +147,47 @@ const ABOUT: Record<HelpKind, string> = {
   play: "Its examples",
   lesson: "The code to start from, and the examples",
   check: "The parts of the lesson",
-  read: "What the code did, line by line, when it ran",
+  read: "Which lines to write steps for",
+  why: "What the code did when it ran",
+  draw: "The step to draw, and what the code did when it ran",
   speed: "The code's parameters",
   note: "Their earlier tries that failed, oldest first",
   how: "Their question, which starts with \"How do I\"",
   review: "Another accepted solution of theirs to compare it with",
 };
 
+const NUMBERED = new Set<HelpKind>(["read", "why", "draw", "review"]);
+
+/** What stays the same from one question to the next comes first, because many models charge less for a beginning they have just seen. */
 export function buildPrompt({ kind, about, redo, title, difficulty, topic, text, lang, code, verdict }: HelpRequest): string {
-  const lines = kind === "read" || kind === "review" ? code.split("\n").map((l, i) => `${i + 1}: ${l}`).join("\n") : code;
+  const lines = NUMBERED.has(kind) ? code.split("\n").map((l, i) => `${i + 1}: ${l}`).join("\n") : code;
   // A lesson starts from nothing and is kept for next time, so it shouldn't lean on what is in the editor today.
   const shown = kind === "lesson" || kind === "play" ? "" : code.trim() ? `<code language="${lang}">\n${lines}\n</code>` : "They haven't written any code yet.";
   return [
+    TASK[kind],
     `<problem title="${title}" difficulty="${difficulty}" topic="${topic}">\n${text}\n</problem>`,
     kind === "lesson" && `The code has to be in ${lang}.`,
     kind === "how" && `They are writing ${lang}.`,
     shown,
     shown && verdict && `<verdict>\n${verdict}\n</verdict>`,
     about && `${ABOUT[kind]}:\n<about>\n${about}\n</about>`,
-    TASK[kind],
     redo && `Your last answer to this couldn't be used: ${redo}\nPut that right this time.`,
+    kind === "note" ? "Now write the note, as plain text." : `Now do what was asked at the start. ${JSON_ONLY}`,
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
 /** A lesson has a lot of code in it, and thinking counts too. */
-const LONGEST: Record<HelpKind, number> = { play: 10_000, lesson: 32_000, check: 6_000, read: 12_000, speed: 8_000, note: 8_000, how: 4_000, review: 14_000 };
+const LONGEST: Record<HelpKind, number> = { play: 10_000, lesson: 32_000, check: 6_000, read: 6_000, why: 8_000, draw: 6_000, speed: 8_000, note: 8_000, how: 4_000, review: 14_000 };
 
 /** These need little thought, and someone is waiting. */
-const QUICK = new Set<HelpKind>(["note", "play", "how"]);
+const QUICK = new Set<HelpKind>(["note", "play", "how", "read", "draw"]);
 
 /** Streams the reply as text. Throws CoachError with a message that can be shown. */
-export const coach = (request: HelpRequest, model: string, signal?: AbortSignal): AsyncGenerator<string> =>
+export const coach = (request: HelpRequest, model: string, signal?: AbortSignal, onUse?: (use: Use) => void): AsyncGenerator<string> =>
   stream(
     { model, system: SYSTEM, prompt: buildPrompt(request), effort: QUICK.has(request.kind) ? "low" : "medium", most: LONGEST[request.kind] },
     signal,
+    onUse,
   );

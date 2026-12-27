@@ -20,10 +20,14 @@ import { countFound, FindBar, type Found } from "./find-bar";
 import { countGutter, dressed, dressField, type Dress } from "./editor-dress";
 import { canTidy, isParsed, languageSupport } from "./languages";
 import { Margin, type Card } from "./margin";
-import { mistakes } from "./mistake";
+import { firstMistake, mistakes } from "./mistake";
 
 export interface EditorHandle {
   text: () => string;
+  /** The first line that isn't finished or doesn't make sense to the language, or 0. */
+  mistake: () => number;
+  /** You are typing, and steps have no room beside the code, so new ones would push it around. */
+  crowded: () => boolean;
   /** Swaps lines `from` to `to` for other code. It can be undone. */
   replaceLines: (from: number, to: number, code: string) => void;
   replaceAll: (code: string) => void;
@@ -390,6 +394,11 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     const all = (code: string) => view.current && set(0, view.current.state.doc.length, code);
     return {
       text: () => text.current,
+      mistake: () => {
+        const at = view.current && isParsed(lang) ? firstMistake(view.current.state) : null;
+        return at ? view.current!.state.doc.lineAt(at.from).number : 0;
+      },
+      crowded: () => !wide && (view.current?.hasFocus ?? false),
       replaceLines: (from, to, code) => {
         const doc = view.current?.state.doc;
         if (doc) set(doc.line(from).from, doc.line(Math.min(to, doc.lines)).to, code);
@@ -408,7 +417,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       tidy: () => view.current && tidy(view.current),
       element: () => view.current?.contentDOM ?? null,
     };
-  }, []);
+  }, [lang, wide]);
 
   return (
     <>
