@@ -47,7 +47,7 @@ To put it on the taskbar, right-click its icon while it's open and choose **Pin 
 
 The desktop app has its own data. To bring over what you made in a browser, use **Save as a file** there and restore it here.
 
-Don't edit anything in `.leetcode-practice\app`: updates overwrite it. After changing `src/app/icon.svg`, run `npm run icon` in `desktop` and commit `icon.ico`. Changes in `desktop` arrive with updates too, except `bootstrap.mjs` and the Electron version, which need `npm run install-app` again.
+Don't edit anything in `.leetcode-practice\app`: updates overwrite it. After changing `src/app/icon.svg`, run `npm run icon` in `desktop` and commit `icon.ico` and `extension/icon.png`. Changes in `desktop` arrive with updates too, except `bootstrap.mjs` and the Electron version, which need `npm run install-app` again.
 
 ### Connect LeetCode
 

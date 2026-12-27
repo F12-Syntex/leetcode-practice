@@ -1,4 +1,4 @@
-// Draws icon.ico from src/app/icon.svg. Run `npm run icon` here after changing the logo.
+// Draws icon.ico and the extension's icon from src/app/icon.svg. Run `npm run icon` here after changing the logo.
 import { readFileSync, writeFileSync } from "node:fs";
 import { app, BrowserWindow } from "electron";
 
@@ -36,6 +36,7 @@ async function draw() {
     offset += png.length;
   });
   writeFileSync(new URL("./icon.ico", import.meta.url), Buffer.concat([index, ...pngs]));
+  writeFileSync(new URL("../extension/icon.png", import.meta.url), pngs[SIZES.indexOf(128)]);
 }
 
 app
