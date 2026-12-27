@@ -103,3 +103,14 @@ Solving a problem writes its note, unless that's turned off. `src/lib/auto-note.
 `src/lib/topics.ts` has the topics and `roadmap.ts` the problems in each. The order loosely follows the NeetCode roadmap. Nothing is locked, and a topic is done when all its listed problems are finished.
 
 A problem is finished once it's solved, until it's due again. From then it counts as unfinished: its topic isn't done, and Next leads back to it in the order of the tree. A problem more than 30 days late has lapsed. It stays unfinished, but leaves the count on the Problems tab, so coming back after a long break doesn't start with a pile of late work.
+
+### Coming back to an old topic
+
+A topic with at least three old solves, one of them medium or hard, isn't redone problem by problem (`src/lib/refresh.ts`).
+
+1. Next is one medium problem from it, one you've solved before if there is one.
+2. Solved without help, the topic is refreshed. Its lapsed problems get new dates, one a week from two weeks on. Any medium or hard problem solved without help does this, and failed tries before the solve don't matter.
+3. If the last medium or hard try failed or needed help, the topic's easy problems come first, then a medium again.
+4. Problems you never solved in a refreshed topic wait until the other topics are done.
+
+All of it is worked out from the tries, so the tries and their dates never change.
