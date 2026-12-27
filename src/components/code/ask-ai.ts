@@ -40,7 +40,7 @@ export async function askAi(request: HelpRequest, onText: (text: string) => void
 export async function askFor<T>(
   request: Omit<HelpRequest, "redo">,
   read: (text: string) => T | Promise<T>,
-  { signal, onText = () => {} }: { signal: AbortSignal; onText?: (text: string) => void },
+  { signal, onText = () => {}, onUnusable = () => {} }: { signal: AbortSignal; onText?: (text: string) => void; onUnusable?: (answer: string, why: string) => void },
 ): Promise<{ value: T; answer: string }> {
   let redo = "";
   for (let go = 0; go < 2; go++) {
@@ -50,9 +50,10 @@ export async function askFor<T>(
     } catch (error) {
       if (!(error instanceof Unusable)) throw error;
       redo = error.message;
+      onUnusable(answer, redo);
     }
   }
-  throw new Error("This model's answer couldn't be used, twice in a row. Try again, or pick another model in Settings.");
+  throw new Error(`This model's answer couldn't be used, twice in a row. Try again, or pick another model in Settings. What was wrong: ${redo}`);
 }
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");

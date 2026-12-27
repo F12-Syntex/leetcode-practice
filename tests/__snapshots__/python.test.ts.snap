@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the lesson for group-anagrams in Python > runs, can be watched, and knows how far you are 1`] = `
+"We start with no groups at all.
+“eat” with its letters in order is “aet”.
+“aet” is new, so “eat” starts a group.
+“tea” with its letters in order is “aet”.
+“aet” is there already, so “tea” joins the words it belongs with.
+“tan” with its letters in order is “ant”.
+“ant” is new, so “tan” starts a group.
+“ate” with its letters in order is “aet”.
+“aet” is there already, so “ate” joins the words it belongs with.
+Every word is in its group. The lists are the answer, without the labels."
+`;
+
+exports[`the lesson for valid-anagram in Python > runs, can be watched, and knows how far you are 1`] = `
+"Both words have 4 letters, so they could be anagrams.
+“n” in s. That makes 1 so far.
+“o” in s. That makes 1 so far.
+“o” in s. That makes 2 so far.
+“n” in s. That makes 2 so far.
+t uses one “o”. There are 1 left.
+t uses one “n”. There are 1 left.
+t uses one “o”. There are 0 left.
+t uses one “n”. There are 0 left.
+t never ran out of a letter, so the answer is true."
+`;

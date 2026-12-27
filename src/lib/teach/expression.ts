@@ -48,7 +48,10 @@ function member(of: unknown, key: unknown): unknown {
   if (of === null || of === undefined) throw new TypeError(`Nothing to read ${String(key)} from`);
   if (isNodes(of)) return from(of, String(key));
   if (typeof of === "string" || Array.isArray(of)) return key === "length" ? of.length : of[Number(key)];
-  if (of instanceof Map || of instanceof Set) return key === "size" ? of.size : undefined;
+  if (key === "size" && (of instanceof Map || of instanceof Set)) return of.size;
+  // As in Python, where a dictionary is read with brackets.
+  if (of instanceof Map) return of.get(key);
+  if (of instanceof Set) return undefined;
   return typeof of === "object" && Object.hasOwn(of, String(key)) ? (of as Vars)[String(key)] : undefined;
 }
 

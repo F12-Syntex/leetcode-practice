@@ -48,7 +48,7 @@ export function useSpeed(problem: Problem, lang: string) {
           speed = value;
           await store.saveTaught({ slug, kind: "speed", lang, code, answer, at: Date.now() });
         }
-        const runs = speed.grow && runsHere(problem, lang) ? await growHere(problem, code, speed.grow, SIZES) : [];
+        const runs = speed.grow && runsHere(problem, lang) ? await growHere(problem, lang, code, speed.grow, SIZES) : [];
         if (!control.signal.aborted) setFast({ code, speed, error: "", runs });
       } catch (error) {
         if (!control.signal.aborted) setFast({ code, speed: null, error: messageOf(error), runs: [] });

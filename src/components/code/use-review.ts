@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { practice, store } from "@/components/shell/app-state";
 import type { CodeContext } from "@/lib/ai/help";
 import { ago, languageName } from "@/lib/format";
-import { runHere, runsHere } from "@/lib/run";
+import { isSure, runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
 import { readReview, Unusable, type Review } from "@/lib/teach/answers";
 import { sameCode } from "@/lib/teach/lines";
@@ -28,8 +28,9 @@ export interface Reviewed {
 
 /** Runs the better code on the examples. False when there is nowhere to run it. Throws Unusable when it's wrong. */
 async function works(problem: Problem, lang: string, code: string, connected: boolean): Promise<boolean> {
+  const here = runsHere(problem, lang) ? await runHere(problem, lang, code) : null;
   let result: RunResult;
-  if (runsHere(problem, lang)) result = await runHere(problem, code);
+  if (here && isSure(lang, here)) result = here;
   else if (!connected) return false;
   else {
     try {

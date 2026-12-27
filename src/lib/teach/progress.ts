@@ -1,6 +1,5 @@
-import { isNodes, type Moment, type Trace, type Traced } from "../run/moments";
-import { holds } from "./expression";
-import { builds, type Lesson } from "./lesson";
+import { isNodes, type Trace, type Traced } from "../run/moments";
+import type { Build } from "./lesson";
 import { show } from "./picture";
 
 /** What a variable held, in a form where a Set, a Map and an object with the same keys are alike. */
@@ -29,11 +28,13 @@ function past(cases: Trace[]): Past {
 /** What the code has to have done by the end of each step that adds code. Null when watching variables can't tell. */
 export type Goals = (string[] | null)[];
 
-/** Runs of the lesson's own code after each of those steps become what your code is held against. */
-export function goalsOf(lesson: Lesson, runs: Traced[]): Goals {
+/** Runs of the lesson's own code after each part become what your code is held against. */
+export function goalsOf(parts: Build[], runs: Traced[]): Goals {
   const names = new Set<string>();
   let before = "";
-  return builds(lesson).map((part, i) => {
+  return parts.map((part, i) => {
+    // Only the finished code has to run. One that stops halfway can't say what yours should do.
+    if (runs[i].result.error) return null;
     part.watch.forEach((w) => names.add(w));
     const did = past(runs[i].cases);
     const goal = [...names].flatMap((n) => did.get(n) ?? []);
@@ -59,12 +60,6 @@ export function partsDone(goals: Goals, mine: Traced): number {
   // The last part is only done when the answers are right.
   const did = [...past(mine.cases).values()];
   return goals.slice(0, -1).findLastIndex((g) => g !== null && meets(g, did)) + 1;
-}
-
-/** The moment to show: the first where `when` is true and the picture can be drawn, or else the first it can be drawn. */
-export function momentFor({ moments }: Trace, when: string, fits: (m: Moment) => boolean): number {
-  const right = when ? moments.findIndex((m) => holds(when, m.vars) && fits(m)) : -1;
-  return right >= 0 ? right : moments.findIndex(fits);
 }
 
 /** What the code did, in a form the AI can read: only what changed on each line. */

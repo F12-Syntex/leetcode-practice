@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000. It works without any keys: 27 problems are built in with written hints, and JavaScript runs in your browser.
+Then open http://localhost:3000. It works without any keys: 27 problems are built in with written hints, and Python and JavaScript run in your browser.
 
 ### Desktop app (Windows)
 

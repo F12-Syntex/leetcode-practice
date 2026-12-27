@@ -52,7 +52,7 @@ export function useReading(problem: Problem, lang: string, code: string, starter
   const stop = useRef<AbortController | null>(null);
 
   const watch = useCallback(
-    async (text: string, input: Case): Promise<Trace | null> => (runsHere(problem, "javascript") && lang === "javascript" ? ((await traceHere(problem, text, [input])).cases[0] ?? null) : null),
+    async (text: string, input: Case): Promise<Trace | null> => (runsHere(problem, lang) ? ((await traceHere(problem, lang, text, [input])).cases[0] ?? null) : null),
     [problem, lang],
   );
 

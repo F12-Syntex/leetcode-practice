@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "extension/dist/**",
+    "public/python/**",
     "next-env.d.ts",
   ]),
 ]);

@@ -39,7 +39,7 @@ Everything you make is in the browser's own database (IndexedDB, through Dexie).
 
 ## Trying code
 
-- **Run** checks the examples. JavaScript runs in the browser, in a worker that is stopped after three seconds. Other languages use LeetCode's own Run, which needs the extension.
+- **Run** checks the examples. Python and JavaScript run in the browser, each in a worker that is stopped after three seconds. Python is Pyodide, which `scripts/python.mjs` puts in `public/python`, so it needs no network. LeetCode's "Python" is Python 2, which is only imitated there, so a failure is checked with LeetCode's own Run when it's connected. Other languages always use LeetCode's Run.
 - **Submit** saves the try first, then sends it. If it can't be sent, the try stays with the result of the examples and a button to send it later.
 - **The timer** (`src/lib/coding-clock.ts`) counts only while you write code: it stops 30 seconds after your last key, and at once when you leave the editor, run or submit. That time is saved with the try, and the minutes a solve should take in `schedule.ts` are minutes of coding.
 - LeetCode's verdict always replaces the one from the examples.
@@ -74,7 +74,7 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **Colour** has a meaning. Green passed, red failed or broke, amber is a warning or where to look, and the six step colours tie each step to its lines.
 - **Words** such as "anagram" have a dotted underline in the problem text, and pressing one says what it means. The common ones are written in `src/lib/glossary.ts`, so they need no key. The AI adds the ones that belong to one problem.
 - **Problem in pictures** makes a small puzzle from the problem.
-- **Walk me through it** is a lesson for this problem. It starts with what the problem asks, in plain words and pictures of what goes in and comes out, and a quick check that it's clear. Then come the steps this problem needs, as many as it takes: some only work something out, and some end with you writing a few lines. Each says where you are and what is needed next. The goal stays on top, and opens into the example and the whole problem. If a step doesn't make sense, it's explained again in simpler words, by itself after two wrong answers. Steps your code already does are skipped. It never writes the code into your editor.
+- **Walk me through it** explains the problem in seven phases, always in this order: the words to know, the problem done by hand, the simple way and what it costs, the better idea, that idea running step by step, writing it yourself, and what it costs. They sit in a row along the top and open in any order. A phase with nothing to say is left out. It explains first: the only questions are a quick check after the problem and after the idea, and you can go on without answering. Any phase can be explained again in simpler words. The goal stays on top and opens into the whole problem. You write the code, in pieces that are checked as you type. It never writes into your editor.
 - **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. The bar above the code always says whether they are up to date. A step disappears when its lines are changed, because it's about code that's gone. A step's picture is only drawn when you open it.
 - **What went wrong** opens under the code after every failed run or submit. It has the error, its line, the input and what the error means (`src/lib/explain-error.ts`, no key needed). The AI then asks one question about the first mistake, and explains it if you want. Other mistakes wait until that one is fixed.
 - **Review** opens beside your code after every accepted solution, and from Review it on any accepted one in Tries. It gives an honest verdict, then one improvement at a time next to the lines it's about, with the better version and the reason. The full better code, what's good and the comparison are one press away. In a narrow window it goes under those lines. That code is run on the examples first, and the AI gets one more go if it fails. If it couldn't be run, the review says so. If you solved the problem before, in any language, it also says which solution is better and why. Each review is kept.
@@ -100,11 +100,11 @@ Nothing is drawn for one problem in particular. The AI picks from 13 kinds of dr
 
 ### Knowing what the code does
 
-`src/lib/run/` adds a note-taker to JavaScript code and runs it in the worker, without network access. That gives what every variable held after each line.
+`src/lib/run/` watches Python and JavaScript code while it runs in the worker, without network access. That gives what every variable held after each line.
 
-- A lesson's own code has to pass the examples before you see the lesson. If it doesn't, the AI is asked once more, with the reason.
-- A lesson is also sent back once if someone following it would get lost (`tripsOver` in `src/lib/teach/lesson.ts`): the problem's explanation gives the solution away, a step uses a term nobody explained, or it talks about or shows a variable that isn't in the code yet.
-- A step counts as done when your code holds the same values, in the same order, as the lesson's code for that step. The names don't matter. Passing every example finishes all steps.
+- A lesson is made in three pieces (`src/lib/teach/lesson.ts`), and each phase opens as soon as it's written: `meet` (words and problem), `think` (the simple way, the idea and the costs) and `make` (the run and the writing). Words the app knows are there at once.
+- The solution and the pieces of writing are run first, and the solution has to pass the examples. If a piece can't be used, the AI is asked once more with the reason. After that the phase says what was wrong and offers another try, and the answer is kept in the `taught` table as `failed:<piece>` with the reason and the model.
+- A piece of writing counts as done when your code holds the same values, in the same order, as the lesson's code for that piece. The names don't matter. Passing every example finishes all of them.
 - Other languages can't be watched like this, so the AI reads the code when you press Check it.
 
 Solving a problem writes its note, unless that's turned off. `src/lib/auto-note.ts` decides where the text goes: it replaces only what it wrote itself, and leaves it alone once you've changed it.

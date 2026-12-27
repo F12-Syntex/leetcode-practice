@@ -16,6 +16,7 @@ import { writtenHelp } from "@/lib/builtin";
 import { clock, minutes } from "@/lib/format";
 import { htmlToText } from "@/lib/html";
 import { topicOf } from "@/lib/library";
+import { getReady } from "@/lib/run";
 import { TARGET_MINUTES } from "@/lib/schedule";
 import { movedLines, sameCode } from "@/lib/teach/lines";
 import type { Attempt, Problem } from "@/lib/types";
@@ -85,6 +86,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const reading = useReading(problem, lang, code, starter);
   const lesson = useLesson(problem, lang, code, walking);
   const speed = useSpeed(problem, lang);
+  useEffect(() => getReady(problem, lang), [problem, lang]);
   const { fast } = speed;
   const review = useReview(problem);
   const { reviewed } = review;
@@ -168,7 +170,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     if (walking) return setWalking(false);
     clear();
     setWalking(true);
-    if (!lesson.taught && (ai || !lesson.error)) learn();
+    if (!lesson.started) learn();
   };
   const leave = () => {
     setWalking(false);
@@ -339,7 +341,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
                 reviewing={reviewed !== null && !reviewed.review && !reviewed.error && reviewed.attempt.code === code}
                 blank={blank}
                 lines={lines}
-                walking={walking ? (lesson.taught && !lesson.taught.goals ? "when you ask" : "as you type") : null}
+                walking={walking ? (lesson.lesson.write && !lesson.lesson.write.goals ? "when you ask" : "as you type") : null}
                 onRead={() => {
                   review.close();
                   setAway(false);
@@ -408,12 +410,13 @@ export function Workspace({ problem, start, onLoad }: Props) {
               state={lesson}
               problem={problem}
               ai={ai}
+              langSlug={lang}
               hints={writtenHelp(slug)?.hints ?? []}
               blank={blank}
               passes={lesson.passes}
               starter={starter}
               onCheck={() => void lesson.check(context())}
-              onSimpler={(at, wrong) => void lesson.simplify(context(), at, wrong)}
+              onSimpler={(at, now, wrong) => void lesson.simplify(context(), at, now, wrong)}
               onRetry={learn}
               onSetup={() => router.push("/settings")}
               onSubmit={() => !busy && void submit()}

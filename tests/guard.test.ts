@@ -45,7 +45,7 @@ it("gives the AI the problem, the verdict and what the code did", () => {
 });
 
 it("keeps a lesson apart from the code of the day", () => {
-  const prompt = buildPrompt({ ...context, kind: "lesson" });
+  const prompt = buildPrompt({ ...context, kind: "think" });
   expect(prompt).toContain("has to be in Python3");
   expect(prompt).not.toContain("b = 2");
   expect(prompt).not.toContain("Wrong Answer");

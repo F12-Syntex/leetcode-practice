@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { practice, store } from "@/components/shell/app-state";
 import { explainError } from "@/lib/explain-error";
 import { LeetCodeError } from "@/lib/leetcode/error";
-import { runHere, runsHere } from "@/lib/run";
+import { isSure, runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
 import { sameCode } from "@/lib/teach/lines";
 import type { Attempt, Case, Problem, RunResult } from "@/lib/types";
@@ -100,20 +100,22 @@ export function useCheck(problem: Problem) {
 
   /** Runs the examples. Returns null, with a note that says why, when they couldn't be run. */
   const examples = useCallback(
-    async (lang: string, code: string, connected: boolean): Promise<RunResult | null> => {
-      if (runsHere(problem, lang)) return runHere(problem, code);
+    async (lang: string, code: string, connected: boolean): Promise<{ r: RunResult; here: boolean } | null> => {
+      const own = runsHere(problem, lang) ? await runHere(problem, lang, code) : null;
+      if (own && (!connected || isSure(lang, own))) return { r: own, here: true };
       const stop = (title: string, detail: string) => {
         say({ kind: "stopped", code, title, detail });
         return null;
       };
       if (!connected) {
-        return lang === "javascript"
+        return ["javascript", "python", "python3"].includes(lang)
           ? stop("This problem's examples can't run in the browser.", "Connect LeetCode in Settings to run them there.")
-          : stop("Only JavaScript runs in the browser.", "Connect LeetCode in Settings to run other languages.");
+          : stop("Only Python and JavaScript run in the browser.", "Connect LeetCode in Settings to run other languages.");
       }
       try {
-        return await practice.runThere(problem, lang, code);
+        return { r: await practice.runThere(problem, lang, code), here: false };
       } catch (error) {
+        if (own) return { r: own, here: true };
         return stop("Couldn't run it.", error instanceof LeetCodeError ? error.message : "Something went wrong. Try again.");
       }
     },
@@ -126,9 +128,10 @@ export function useCheck(problem: Problem) {
       clear();
       latest.current.code = code;
       setChecked(code);
-      const r = await examples(lang, code, connected);
+      const ran = await examples(lang, code, connected);
+      const r = ran?.r ?? null;
       keep(r, null);
-      if (r && !r.ok) say(failedNote(problem, code, r, runsHere(problem, lang)));
+      if (ran && !ran.r.ok) say(failedNote(problem, code, ran.r, ran.here));
       setBusy(null);
       return r;
     },
@@ -143,7 +146,8 @@ export function useCheck(problem: Problem) {
       latest.current.code = code;
       setChecked(code);
       try {
-        const tried = runsHere(problem, lang) ? await runHere(problem, code) : null;
+        const own = runsHere(problem, lang) ? await runHere(problem, lang, code) : null;
+        const tried = own && (!connected || isSure(lang, own)) ? own : null;
         setResult(tried);
         const usedHelp = (await store.session(problem.slug))?.usedHelp ?? false;
         const a = await practice.submit({ slug: problem.slug, lang, code, durationS, usedHelp }, tried, connected);
