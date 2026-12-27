@@ -242,7 +242,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
           Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }, { key: "Mod-i", run: run("onAsk") }, { key: "Enter", run: pastFullWord }])),
           counting.current.of([]), lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
-          autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true }),
+          autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true, wholeWords: true }),
           guides, look, dressField, cardField, askField, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
           search({
             top: true,
