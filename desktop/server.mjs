@@ -23,7 +23,7 @@ export async function startServer({ onExit }) {
     cwd: CLONE_DIR,
     env: { ...process.env, NODE_ENV: "production" },
     stdio: "pipe",
-    serviceName: "LeetCode Practice server",
+    serviceName: "Redo for LeetCode server",
   });
   const log = createWriteStream(path.join(LOG_DIR, "server.log"));
   child.stdout.pipe(log, { end: false });

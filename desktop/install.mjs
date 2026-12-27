@@ -5,11 +5,11 @@ import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { packager } from "@electron/packager";
-import { APP_NAME, HOME } from "./paths.mjs";
+import { APP_NAME, HOME, PROGRAM_NAME } from "./paths.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const program = path.join(HOME, "program");
-const exe = path.join(program, `${APP_NAME}.exe`);
+const exe = path.join(program, `${PROGRAM_NAME}.exe`);
 
 await mkdir(HOME, { recursive: true });
 const out = await mkdtemp(path.join(HOME, "packing-"));
@@ -19,6 +19,7 @@ try {
     dir: here,
     out,
     name: APP_NAME,
+    executableName: PROGRAM_NAME,
     icon: path.join(here, "icon.ico"),
     asar: false,
     ignore: [/^\/node_modules/, /^\/(install|make-icon)\.mjs$/, /^\/package-lock\.json$/],

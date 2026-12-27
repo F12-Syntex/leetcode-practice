@@ -9,7 +9,7 @@ const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], w
 const code = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"], style: ["normal", "italic"] });
 
 export const metadata: Metadata = {
-  title: { default: "LeetCode Practice", template: "%s, LeetCode Practice" },
+  title: { default: "Redo for LeetCode", template: "%s, Redo for LeetCode" },
   description: "Solve LeetCode problems, keep every try, and see what to practise next.",
 };
 

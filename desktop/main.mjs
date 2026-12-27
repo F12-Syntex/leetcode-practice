@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, Notification, shell } from "electron";
-import { ADDRESS, APP_ID, APP_NAME, CLONE_DIR, HOME, LOG_DIR, PROFILE_DIR, REPO } from "./paths.mjs";
+import { ADDRESS, APP_ID, APP_NAME, CLONE_DIR, HOME, LOG_DIR, PROFILE_DIR, PROGRAM_NAME, REPO } from "./paths.mjs";
 import { startServer } from "./server.mjs";
 import { createUpdater } from "./updater.mjs";
 
@@ -99,10 +99,22 @@ function createWindow() {
   });
 }
 
+const shortcut = (name) => path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${name}.lnk`);
+
+/** Gives a shortcut made before the app was renamed its new name. */
+function renameShortcut() {
+  if (process.platform !== "win32" || !existsSync(shortcut(PROGRAM_NAME))) return;
+  try {
+    renameSync(shortcut(PROGRAM_NAME), shortcut(APP_NAME));
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 /** Pinning the open window to the taskbar copies this shortcut, icon included. */
 function addToStartMenu() {
   if (process.platform !== "win32") return;
-  const link = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${APP_NAME}.lnk`);
+  const link = shortcut(APP_NAME);
   shell.writeShortcutLink(link, existsSync(link) ? "replace" : "create", {
     target: process.execPath,
     cwd: HOME,
@@ -163,6 +175,7 @@ async function open() {
     }
 
     await window?.loadURL(ADDRESS);
+    renameShortcut();
     if (process.argv.includes("--install")) addToStartMenu();
     if (result.status === "failed") {
       console.error(result.error);

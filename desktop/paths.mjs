@@ -9,7 +9,9 @@ export const HOST = "127.0.0.1";
 export const PORT = 47321;
 export const ADDRESS = `http://${HOST}:${PORT}`;
 
-export const APP_NAME = "LeetCode Practice";
+export const APP_NAME = "Redo for LeetCode";
+/** The app's first name, still used for the .exe. Taskbar pins point at that file, so don't rename it. */
+export const PROGRAM_NAME = "LeetCode Practice";
 /** Links the window, the shortcut and the taskbar pin. Changing it breaks an existing pin. */
 export const APP_ID = "F12Syntex.LeetCodePractice";
 

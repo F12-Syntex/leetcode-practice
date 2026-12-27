@@ -1,4 +1,4 @@
-# LeetCode Practice
+# Redo for LeetCode
 
 A web app for practising LeetCode and algorithms. You pick a problem, solve it in the app, and the attempt goes to your real LeetCode account. The app keeps the history LeetCode doesn't show you: how long each problem took, how long ago you solved it, and which topics you keep getting wrong.
 

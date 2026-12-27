@@ -52,7 +52,7 @@ export function BackupList() {
       const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `leetcode-practice-${new Date(data.savedAt).toLocaleDateString("en-CA")}.json`;
+      link.download = `redo-for-leetcode-${new Date(data.savedAt).toLocaleDateString("en-CA")}.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       return "Saved to your downloads.";

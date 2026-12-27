@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# LeetCode Practice
+# Redo for LeetCode
 
 A Next.js web app for practising LeetCode: solve problems in the app, sync attempts both ways with the real LeetCode, and learn which topics need work from the attempt history. `README.md` lists the planned features.
 
