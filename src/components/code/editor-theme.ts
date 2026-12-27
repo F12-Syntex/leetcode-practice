@@ -33,7 +33,7 @@ const theme = EditorView.theme({
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { background: "var(--code-selection)" },
 
   ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--code-gutter)", border: "none" },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.3em 0 0.6em", minWidth: `${NUMBERS}em`, fontVariantNumeric: "tabular-nums" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.3em 0 1em", minWidth: `${NUMBERS}em`, fontVariantNumeric: "tabular-nums" },
   ".cm-foldGutter .cm-gutterElement": { width: `${FOLDS}em`, display: "grid", placeItems: "center" },
   ".cm-fold": { width: "100%", display: "grid", placeItems: "center", cursor: "pointer", opacity: "0", transition: "opacity 120ms" },
   ".cm-fold svg": { width: "0.75em", height: "0.75em" },

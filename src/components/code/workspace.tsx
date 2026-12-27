@@ -156,7 +156,7 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
           <BarTitle>{problem.title}</BarTitle>
           <Chip check={check} onClick={() => setTab("problem")} />
           <span className="flex-1" />
-          <span className="mr-2 whitespace-nowrap text-mute tabular-nums max-md:hidden" title="Counts only while you're here">
+          <span className="mr-1 whitespace-nowrap text-mute tabular-nums max-md:hidden" title="Counts only while you're here">
             {clock(time.ms)} of {minutes(target)}
           </span>
           <Button onClick={run} disabled={busy}>
@@ -175,7 +175,7 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
     >
       <div className="grid h-full grid-cols-[minmax(310px,31%)_minmax(0,1fr)] max-md:flex max-md:flex-col">
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className={cx("flex min-h-0 flex-col border-r border-line max-md:border-r-0", tab !== "code" && "max-md:flex-1")}>
-          <div className="flex h-[50px] shrink-0 items-center border-b border-line px-3.5">
+          <div className="flex h-12 shrink-0 items-center border-b border-line px-gutter">
             <TabList
               tabs={[
                 { value: "problem", label: "Problem" },
@@ -185,10 +185,10 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
               ]}
             />
           </div>
-          <TabPanel value="problem" className="min-h-0 flex-1 overflow-auto px-[18px] pt-4 pb-[110px] outline-none">
+          <TabPanel value="problem" className="min-h-0 flex-1 overflow-auto px-gutter pt-4 pb-[110px] outline-none">
             <ProblemPane problem={problem} result={check.result} context={context} />
           </TabPanel>
-          <TabPanel value="note" className="flex min-h-0 flex-1 flex-col px-[18px] pt-4 pb-[110px] outline-none">
+          <TabPanel value="note" className="flex min-h-0 flex-1 flex-col px-gutter pt-4 pb-[110px] outline-none">
             <NotePane
               slug={slug}
               title={problem.title}
@@ -196,12 +196,12 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
               onWrite={status?.ai && row?.attempts.length ? () => void writeNote(context()) : null}
             />
           </TabPanel>
-          <TabPanel value="tries" className="min-h-0 flex-1 overflow-auto px-[18px] pt-4 pb-[110px] outline-none">
+          <TabPanel value="tries" className="min-h-0 flex-1 overflow-auto px-gutter pt-4 pb-[110px] outline-none">
             <TriesPane attempts={row?.attempts ?? []} connected={connected} onUse={reuse} onSend={(id) => practice.send(id)} onRemove={remove} />
           </TabPanel>
         </Tabs>
 
-        <section aria-label="Code" className={cx("grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[50px_minmax(0,1fr)]", tab === "code" ? "max-md:flex-1" : "max-md:hidden")}>
+        <section aria-label="Code" className={cx("grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[48px_minmax(0,1fr)]", tab === "code" ? "max-md:flex-1" : "max-md:hidden")}>
           <EditorBar
             editor={editor}
             lang={lang}
@@ -261,7 +261,7 @@ function Chip({ check, onClick }: { check: Check; onClick: () => void }) {
           type="button"
           onClick={onClick}
           className={cx(
-            "block h-6 max-w-full truncate rounded-[7px] px-[9px] leading-6 font-medium",
+            "block h-6 max-w-full truncate rounded-full px-[9px] leading-6 font-medium",
             tone === "ok" ? "bg-ok-tint text-ok" : tone === "bad" ? "bg-bad-tint text-bad" : "bg-track text-mute",
           )}
         >

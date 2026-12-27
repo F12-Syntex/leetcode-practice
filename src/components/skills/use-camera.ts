@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { panned, U, zoomed, type Camera, type View } from "./map-layout";
 
 /** The strip at the bottom the dock covers, which framing leaves out. */
-const DOCK = 88;
+const DOCK = 0;
 /** A press that moves less than this is a click. */
 const SLOP = 5;
 

@@ -109,7 +109,7 @@ export function SkillMap({ library }: { library: Library }) {
 
       {opened && (
         <Controls label="Topics" className="top-4 left-4 flex max-md:top-2.5 max-md:left-2.5">
-          <button type="button" onClick={leave} className="flex h-9 items-center gap-[7px] rounded-control pr-[13px] pl-2.5 font-medium hover:bg-active">
+          <button type="button" onClick={leave} className="flex h-control items-center gap-[7px] rounded-control pr-[13px] pl-2.5 font-medium hover:bg-active">
             <ArrowLeftIcon size={16} />
             Whole tree
           </button>
@@ -124,14 +124,14 @@ export function SkillMap({ library }: { library: Library }) {
       <Controls label="Zoom" className={cx("right-4 bottom-4 flex max-md:right-2.5 max-md:bottom-[92px]", opened && "max-md:hidden")}>
         <div className="contents max-md:hidden">
           <ControlButton label="Zoom in" onClick={() => fly((v, c) => zoomed(c, 1.3, v.w / 2, v.h / 2))}>
-            <PlusIcon size={18} />
+            <PlusIcon size={16} />
           </ControlButton>
           <ControlButton label="Zoom out" onClick={() => fly((v, c) => zoomed(c, 0.77, v.w / 2, v.h / 2))}>
-            <MinusIcon size={18} />
+            <MinusIcon size={16} />
           </ControlButton>
         </div>
         <ControlButton label="Show the whole tree" onClick={leave}>
-          <CornersOutIcon size={18} />
+          <CornersOutIcon size={16} />
         </ControlButton>
       </Controls>
     </div>
@@ -139,13 +139,13 @@ export function SkillMap({ library }: { library: Library }) {
 }
 
 const Controls = ({ label, className, children }: { label: string; className: string; children: ReactNode }) => (
-  <div data-controls role="group" aria-label={label} className={cx("absolute cursor-default rounded-[13px] bg-glass p-1 shadow-float backdrop-blur-[22px]", className)}>
+  <div data-controls role="group" aria-label={label} className={cx("absolute cursor-default rounded-full bg-glass p-1 shadow-float backdrop-blur-[22px]", className)}>
     {children}
   </div>
 );
 
 const ControlButton = ({ label, ...props }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" aria-label={label} title={label} className="grid size-9 place-items-center rounded-control text-mute hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-35" {...props} />
+  <button type="button" aria-label={label} title={label} className="grid size-control place-items-center rounded-control text-mute hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-35" {...props} />
 );
 
 /** The grid. It runs well past the tree, so dragging never shows an edge. */

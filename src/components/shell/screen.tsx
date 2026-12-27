@@ -1,26 +1,27 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { Button, iconButtonClass } from "@/components/ui/button";
-import { GearSixIcon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { useApp } from "./app-state";
+import { SideBar, useLook, WindowButtons } from "./nav";
 
 /** A page: the bar at the top, and the rest of the window for the content. */
 export function Screen({ bar, children }: { bar?: ReactNode; children: ReactNode }) {
   const { broken } = useApp();
+  const inside = useLook() === "toolbar";
   return (
-    <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)]">
-      <header className="flex min-w-0 items-center gap-2 border-b border-line bg-bg pr-2.5 pl-4">
-        <Logo />
-        {bar}
-        <Suspense fallback={<Gear />}>
-          <GearHere />
-        </Suspense>
+    <div className="shell grid h-dvh bg-frame text-fg">
+      <header className="col-span-full flex min-w-0 items-center gap-2 pr-2.5">
+        <span className="brand flex w-(--rail) shrink-0 justify-center"><Logo /></span>
+        <span className="shrink-0" />
+        {inside ? <span className="flex-1 truncate text-mute">LeetCode Practice</span> : bar}
+        <WindowButtons />
       </header>
-      <main className="relative min-h-0 min-w-0">
+      <Suspense><SideBar /></Suspense>
+      <main className="panel relative min-h-0 min-w-0 bg-bg">
+        {inside && <div className="flex min-w-0 items-center gap-2 border-b border-line pr-2 pl-gutter">{bar}</div>}
+        <div className={inside ? "relative min-h-0 min-w-0" : "contents"}>
         {broken ? (
           <Message title="Your browser won't let this app save anything">
             <p>Private windows and blocked site data both cause this. Open the app in a normal window, then reload.</p>
@@ -30,19 +31,11 @@ export function Screen({ bar, children }: { bar?: ReactNode; children: ReactNode
         ) : (
           children
         )}
+        </div>
       </main>
     </div>
   );
 }
-
-const Gear = ({ here = false }: { here?: boolean }) => (
-  <Link href="/settings" aria-label="Settings" title="Settings" aria-current={here ? "page" : undefined} className={iconButtonClass(here ? "bg-tint text-accent" : undefined)}>
-    <GearSixIcon size={18} />
-  </Link>
-);
-
-/** On its own because the path isn't known until the page is asked for. */
-const GearHere = () => <Gear here={usePathname() === "/settings"} />;
 
 /** Centred text for an empty or failed screen. */
 export function Message({ title, children }: { title: string; children: ReactNode }) {
@@ -55,5 +48,5 @@ export function Message({ title, children }: { title: string; children: ReactNod
 }
 
 export const BarTitle = ({ children }: { children: ReactNode }) => (
-  <h1 className="truncate text-title font-semibold tracking-[-0.005em]">{children}</h1>
+  <h1 className="mr-1 shrink-0 max-w-[40vw] truncate text-title font-semibold tracking-[-0.005em]">{children}</h1>
 );

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Screen } from "@/components/shell/screen";
+import { BarTitle, Screen } from "@/components/shell/screen";
 import { SETTINGS, store, useApp, useSetting } from "@/components/shell/app-state";
 import { ArrowUpRightIcon, ColumnsIcon, FunctionIcon } from "@/components/ui/icons";
 import { Marks } from "@/components/ui/marks";
@@ -120,9 +120,9 @@ export function ProblemsScreen() {
     <Screen
       bar={
         <>
-          <h1 className="sr-only">Problems</h1>
+          <BarTitle>Problems</BarTitle>
           <FormulaBar cell={`${String.fromCharCode(65 + col)}${line + 2}`} icon={<FunctionIcon size={16} />} text={row ? FORMULA[key](row, line + 2) : ""} />
-          <SearchField value={search} onChange={setSearch} label="Search" className="w-[210px] max-md:h-[38px] max-md:w-auto max-md:flex-1" />
+          <SearchField value={search} onChange={setSearch} label="Search" className="w-[200px] max-md:h-[38px] max-md:w-auto max-md:flex-1" />
           <Menu label={<span className="max-md:max-w-[84px] max-md:truncate">{topic || "Every topic"}</span>} name={`Topic: ${topic || "every topic"}`} on={!!topic}>
             <MenuChoices value={topic} onChange={setTopic} choices={topics} />
           </Menu>
@@ -212,7 +212,7 @@ function Content({ column, row, now, editing, onDone }: { column: Key; row: Row;
       return (
         <Link href={`/problems/${row.slug}`} prefetch={false} className="group/name flex items-center gap-[5px] font-medium hover:text-accent">
           <span className="max-md:max-w-[52vw] max-md:truncate">{row.title}</span>
-          <ArrowUpRightIcon size={15} className="text-accent opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/name:opacity-100 max-md:hidden" />
+          <ArrowUpRightIcon size={16} className="text-accent opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/name:opacity-100 max-md:hidden" />
         </Link>
       );
     case "topic":
@@ -238,7 +238,7 @@ function Redo({ dueIn }: { dueIn: number | null }) {
   const now = dueIn <= 0;
   const depth = now ? 14 : Math.round(12 - dueIn * 1.5);
   return (
-    <span className={`-ml-2 inline-flex h-[22px] items-center rounded-[7px] px-2 ${now ? "font-medium text-bad" : ""}`} style={{ background: `color-mix(in srgb, var(--app-bad) ${depth}%, transparent)` }}>
+    <span className={`-ml-2 inline-flex h-[22px] items-center rounded-full px-2 ${now ? "font-medium text-bad" : ""}`} style={{ background: `color-mix(in srgb, var(--app-bad) ${depth}%, transparent)` }}>
       {redo(dueIn)}
     </span>
   );

@@ -30,7 +30,7 @@ export const NoteBox = ({ title, aside, tone = "plain", children, actions }: Not
 export const NoteAction = ({ quiet, className, ...props }: ComponentProps<"button"> & { quiet?: boolean }) => (
   <button
     type="button"
-    className={cx("h-7 rounded-[7px] px-2.5 font-medium disabled:opacity-60", quiet ? "text-mute hover:text-fg" : "bg-control shadow-control hover:bg-hover", className)}
+    className={cx("h-7 rounded-full px-2.5 font-medium disabled:opacity-60", quiet ? "text-mute hover:text-fg" : "bg-control shadow-control hover:bg-hover", className)}
     {...props}
   />
 );

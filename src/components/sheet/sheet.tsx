@@ -6,9 +6,9 @@ import { cx } from "@/components/ui/cx";
 import { ArrowDownIcon, ArrowsDownUpIcon, ArrowUpIcon } from "@/components/ui/icons";
 
 /** Row height, as in --spacing-row. */
-const ROW = 34;
+const ROW = 32;
 /** The letters and the column names. */
-const HEAD = 22 + ROW;
+const HEAD = 48;
 /** Empty rows that keep the last real one clear of the dock. */
 const SPARE = 3;
 
@@ -36,8 +36,8 @@ interface SheetProps<K extends string> {
   children: ReactNode;
 }
 
-const TH = "h-row border-r border-b px-[11px] text-left font-medium whitespace-nowrap";
-const NUMBER = "sticky left-0 z-10 w-11 min-w-10 border-r border-b border-grid border-r-line bg-head px-0 text-center text-xs font-normal text-mute";
+const TH = "h-7 border-r border-b px-3 text-left font-medium whitespace-nowrap";
+const NUMBER = "sticky left-0 z-10 w-12 min-w-12 border-r border-b border-grid border-r-line bg-head pr-0 pl-gutter text-left text-xs font-normal text-mute";
 
 /** A spreadsheet: letters across the top, numbers down the side, lines all the way to the bottom of the window. */
 export function Sheet<K extends string>({ label, columns, sort, onSort, column, used, children }: SheetProps<K>) {
@@ -60,21 +60,21 @@ export function Sheet<K extends string>({ label, columns, sort, onSort, column, 
       <table className="w-max min-w-full border-separate border-spacing-0 tabular-nums" aria-label={label}>
         <thead>
           <tr aria-hidden className="text-tiny text-mute">
-            <td className={cx(NUMBER, "top-0 z-30 h-[22px]")} />
+            <td className={cx(NUMBER, "top-0 z-30 h-5")} />
             {columns.map((c, i) => (
-              <td key={c.key} className={cx("sticky top-0 z-20 h-[22px] border-r border-b border-grid text-center", i === column ? "bg-tint font-semibold text-accent" : "bg-head")}>
+              <td key={c.key} className={cx("sticky top-0 z-20 h-5 border-r border-b border-grid text-center", i === column ? "bg-tint font-semibold text-accent" : "bg-head")}>
                 {String.fromCharCode(65 + i)}
               </td>
             ))}
           </tr>
           <tr>
-            <td className={cx(NUMBER, "top-[22px] z-30 h-row border-b-line")}>1</td>
+            <td className={cx(NUMBER, "top-5 z-30 h-7 border-b-line")}>1</td>
             {columns.map((c) => (
               <th
                 key={c.key}
                 scope="col"
                 aria-sort={sort?.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : undefined}
-                className={cx(TH, "sticky top-[22px] z-20 border-r-grid border-b-line bg-bg text-mute", c.className, c.right && "text-right")}
+                className={cx(TH, "sticky top-5 z-20 border-r-grid border-b-line bg-bg text-mute", c.className, c.right && "text-right")}
               >
                 {onSort ? <SortButton on={sort?.key === c.key} dir={sort?.dir ?? 1} right={c.right} label={c.label} onClick={() => onSort(c.key)} /> : c.label}
               </th>
@@ -102,7 +102,7 @@ function SortButton({ on, dir, right, label, onClick }: { on: boolean; dir: 1 | 
   return (
     <button type="button" onClick={onClick} className={cx("group/sort flex h-full w-full items-center gap-[5px] hover:text-fg", right && "flex-row-reverse", on && "text-fg")}>
       {label}
-      <Icon size={14} className={on ? "text-accent" : "opacity-0 transition-opacity group-hover/sort:opacity-70 group-focus-visible/sort:opacity-70"} />
+      <Icon size={12} className={on ? "text-accent" : "opacity-0 transition-opacity group-hover/sort:opacity-70 group-focus-visible/sort:opacity-70"} />
     </button>
   );
 }
@@ -125,7 +125,7 @@ interface CellProps {
 /** One cell. The green outline glides from the last selected cell to this one. */
 export function Cell({ id, selected, right, className, children, ...props }: CellProps) {
   return (
-    <td id={id} className={cx("relative h-row border-r border-b border-grid px-[11px] whitespace-nowrap group-hover/row:bg-hover", right && "text-right", className)} {...props}>
+    <td id={id} className={cx("relative h-row border-r border-b border-grid px-3 whitespace-nowrap group-hover/row:bg-hover", right && "text-right", className)} {...props}>
       {children}
       {selected && (
         <motion.span
@@ -155,7 +155,7 @@ export const SkeletonRows = ({ rows, columns }: { rows: number; columns: number 
 export function FormulaBar({ cell, icon, text }: { cell: string; icon: ReactNode; text: string }) {
   return (
     <div className="flex h-control min-w-0 flex-1 items-center rounded-control bg-control pr-3 pl-1 shadow-control max-md:hidden">
-      <b className="grid h-[26px] min-w-[38px] place-items-center rounded-md bg-track px-[9px] text-[13px] font-medium">{cell}</b>
+      <b className="grid h-6 min-w-9 place-items-center rounded-full bg-track px-[9px] text-[13px] font-medium">{cell}</b>
       <span className="mr-[9px] ml-[11px] text-mute">{icon}</span>
       <span className="truncate" aria-live="off">
         {text.startsWith("=") ? <Formula text={text} /> : text}

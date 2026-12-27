@@ -1,11 +1,10 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { NewProblem } from "@/components/new/new-problem";
 import { TipProvider } from "@/components/ui/tip";
 import { AppProvider, useApp } from "./app-state";
-import { Dock } from "./dock";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -13,9 +12,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <TipProvider>
         <AppProvider>
           {children}
-          <Suspense>
-            <Dock />
-          </Suspense>
           <Windows />
         </AppProvider>
       </TipProvider>
@@ -38,3 +34,4 @@ function Windows() {
 
   return <NewProblem open={open === "new"} onOpenChange={(o) => show(o ? "new" : null)} />;
 }
+
