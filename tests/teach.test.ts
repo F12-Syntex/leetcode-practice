@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { readHow, readLesson, readPlay, readReview, readSpeed, readVerdict, readSteps, readWhy, readDrawing, Unusable } from "@/lib/teach/answers";
+import { readHow, readPlay, readReview, readSpeed, readVerdict, readSteps, readWhy, readDrawing, Unusable } from "@/lib/teach/answers";
+import { builds, readGoalEarly, readLesson, readSimpler, stepAfter, tripsOver } from "@/lib/teach/lesson";
 import { draw } from "@/lib/teach/picture";
 import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest, goalsOf, momentFor, partsDone } from "@/lib/teach/progress";
 import { builtIn } from "@/lib/builtin";
 import { trace } from "@/lib/run/trace";
-import { LESSONS, PLAY, WRONG_WINDOW } from "./answers";
+import { IN_PYTHON, LESSONS, PLAY, WRONG_WINDOW } from "./answers";
 import { NOW } from "./helpers";
 import solutions from "./solutions.json";
 
@@ -13,7 +14,7 @@ const setUp = (slug: string) => {
   const p = builtIn(slug, NOW)!;
   const run = (code: string) => trace({ code, signature: p.signature!, cases: p.cases, anyOrder: p.anyOrder });
   const lesson = readLesson(JSON.stringify(LESSONS[slug]));
-  const goals = goalsOf(lesson, lesson.parts.map((x) => run(x.code)));
+  const goals = goalsOf(lesson, builds(lesson).map((x) => run(x.code)));
   return { p, run, lesson, goals, done: (code: string) => partsDone(goals, run(code)) };
 };
 
@@ -22,20 +23,25 @@ describe.each(Object.keys(LESSONS))("the lesson for %s", (slug) => {
 
   it("knows how far its own code is after every part", () => {
     expect(done(p.snippets[0].code)).toBe(0);
-    const reached = lesson.parts.map((x) => done(x.code));
-    expect(reached.at(-1)).toBe(lesson.parts.length);
+    const reached = builds(lesson).map((x) => done(x.code));
+    expect(reached.at(-1)).toBe(builds(lesson).length);
     reached.forEach((n, i) => expect(n, `part ${i + 1}`).toBe(i + 1));
   });
 
   const other = (solutions as [string, string][]).find(([s]) => s === slug)?.[1];
   it.runIf(other)("counts any solution that passes as finished", () => {
-    expect(done(other!)).toBe(lesson.parts.length);
+    expect(done(other!)).toBe(builds(lesson).length);
+  });
+
+  it("leads up to everything it uses", () => {
+    expect(tripsOver(lesson, { title: p.title, text: p.content, starter: p.snippets[0].code, lang: "javascript" })).toEqual([]);
   });
 
   it("has a picture for every question", () => {
-    const full = trace({ code: lesson.parts.at(-1)!.code, signature: p.signature!, cases: [{ input: lesson.input, expected: null }], anyOrder: false }).cases[0];
-    expect(run(lesson.parts.at(-1)!.code).result.ok).toBe(true);
-    for (const part of lesson.parts) {
+    const full = trace({ code: builds(lesson).at(-1)!.code, signature: p.signature!, cases: [{ input: lesson.input, expected: null }], anyOrder: false }).cases[0];
+    expect(run(builds(lesson).at(-1)!.code).result.ok).toBe(true);
+    expect(draw(lesson.problem.input).length * draw(lesson.problem.output).length).toBeGreaterThan(0);
+    for (const part of lesson.steps.filter((s) => s.picture.length)) {
       const at = momentFor(full, part.when, (m) => draw(part.picture, m.vars).length === part.picture.length);
       expect(at, part.name).toBeGreaterThanOrEqual(0);
       if (part.when) expect(draw(part.picture, full.moments[at].vars)).toHaveLength(part.picture.length);
@@ -51,13 +57,51 @@ it("recognises the same work under other names and in another shape", () => {
   expect(done(WRONG_WINDOW)).toBeLessThan(4);
 });
 
+it("sends back a lesson that gives itself away or runs ahead", () => {
+  const p = builtIn("group-anagrams", NOW)!;
+  const good = LESSONS["group-anagrams"] as { problem: object; steps: object[] };
+  const trips = (problem: object, at = 0, step: object = {}) =>
+    tripsOver(readLesson(JSON.stringify({ ...good, problem: { ...good.problem, ...problem }, steps: good.steps.map((s, i) => (i === at ? { ...s, ...step } : s)) })), { title: p.title, text: p.content, starter: p.snippets[0].code, lang: "javascript" }).join("\n");
+  expect(trips({ goal: "Build a hash map from sorted letters to words." })).toContain('"problem" mentions "hash map"');
+  expect(trips({ output: [] })).toContain('picture for "output"');
+  expect(trips({}, 0, { next: "You keep one bucket per signature." })).toMatch(/Step 1 says "bucket"[^]*Step 1 says "signature"/);
+  expect(trips({}, 0, { next: "You keep one bucket per word.", terms: [{ word: "bucket", means: "a list" }] })).toBe("");
+  expect(trips({}, 1, { next: "Look in `groups` for the word." })).toContain("Step 2 talks about `groups`");
+  expect(trips({}, 1, { picture: [{ kind: "map", data: "=groups" }] })).toContain("picture in step 2 shows `groups`");
+  expect(trips({}, 1, { sofar: "" })).toContain('Step 2 needs "sofar"');
+});
+
+it("takes a lesson for Python, with the pictures from JavaScript", () => {
+  const lesson = readLesson(JSON.stringify(IN_PYTHON));
+  expect(tripsOver(lesson, { title: "", text: "", starter: "class Solution(object):\n    def groupAnagrams(self, strs):\n        ", lang: "python" })).toEqual([]);
+  expect(lesson.run).toContain("groups.values()");
+});
+
+it("reads the problem while the steps are still being written", () => {
+  const whole = JSON.stringify(LESSONS["group-anagrams"]);
+  const until = whole.indexOf('"steps"');
+  expect(readGoalEarly(whole.slice(0, until - 40))).toBeNull();
+  expect(readGoalEarly(whole.slice(0, until))?.goal).toContain("same letters");
+});
+
+it("carries on after the steps your code already does", () => {
+  const lesson = readLesson(JSON.stringify(LESSONS["group-anagrams"]));
+  expect([0, 1, 2, 3].map((n) => stepAfter(lesson, n))).toEqual([0, 3, 4, 5]);
+  expect(readSimpler('{"say": "Take two letters.", "question": null}')).toMatchObject({ picture: [], question: null });
+  expect(() => readSimpler("{}")).toThrow(Unusable);
+});
+
 it("turns away answers that can't be used, and says why", () => {
-  const lesson = LESSONS["merge-intervals"] as { parts: object[] };
-  const bad = (change: object) => () => readLesson(JSON.stringify({ ...lesson, parts: [{ ...lesson.parts[0], ...change }, lesson.parts[1]] }));
-  expect(bad({ options: [{ text: "a", wrong: "" }, { text: "b", wrong: "" }] })).toThrow("exactly one option");
-  expect(bad({ code: "" })).toThrow("Part 1 is missing");
-  expect(() => readLesson('{"parts": [')).toThrow(Unusable);
-  expect(readLesson(`Here you go:\n\`\`\`json\n${JSON.stringify(lesson)}\n\`\`\``).parts).toHaveLength(3);
+  const lesson = LESSONS["merge-intervals"] as { problem: object; steps: { build: object; question: object }[] };
+  const bad = (change: object) => () => readLesson(JSON.stringify({ ...lesson, steps: [{ ...lesson.steps[0], ...change }, lesson.steps[1]] }));
+  expect(bad({ question: { ask: "?", options: [{ text: "a", wrong: "" }, { text: "b", wrong: "" }] } })).toThrow("exactly one option");
+  expect(bad({ build: { write: "x" } })).toThrow("Step 1 is missing");
+  expect(bad({ build: null, question: null })).toThrow("a \"question\", a \"build\"");
+  expect(() => readLesson(JSON.stringify({ ...lesson, steps: [{ ...lesson.steps[0], build: null }] }))).toThrow("last step");
+  // What lessons looked like before 0.23.
+  expect(() => readLesson(JSON.stringify({ parts: [{}, {}] }))).toThrow("comes first");
+  expect(() => readLesson('{"steps": [')).toThrow(Unusable);
+  expect(readLesson(`Here you go:\n\`\`\`json\n${JSON.stringify(lesson)}\n\`\`\``).steps).toHaveLength(3);
   expect(() => readPlay("{}")).toThrow(Unusable);
   expect(readPlay(JSON.stringify(PLAY)).puzzle!.answers).toEqual([["1", "2", "3"], ["2", "3", "4"]]);
 });

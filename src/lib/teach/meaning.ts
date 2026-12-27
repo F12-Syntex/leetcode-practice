@@ -72,6 +72,8 @@ function madeHere(lines: CodeLine[], lang: string): Set<string> {
   return made;
 }
 
+export const namesMade = (text: string, lang: string) => madeHere(codeLines(text, lang), lang);
+
 /** The names that changed, from old to new, when two pieces of code mean the same. Null when they don't. */
 export function renamed(a: CodeLine[], b: CodeLine[], lang: string): Map<string, string> | null {
   if (a.length !== b.length) return null;

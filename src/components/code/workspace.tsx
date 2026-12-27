@@ -406,12 +406,14 @@ export function Workspace({ problem, start, onLoad }: Props) {
           <div className="min-h-0 max-md:flex-[1.4]">
             <Stage
               state={lesson}
+              problem={problem}
               ai={ai}
               hints={writtenHelp(slug)?.hints ?? []}
               blank={blank}
               passes={lesson.passes}
               starter={starter}
               onCheck={() => void lesson.check(context())}
+              onSimpler={(at, wrong) => void lesson.simplify(context(), at, wrong)}
               onRetry={learn}
               onSetup={() => router.push("/settings")}
               onSubmit={() => !busy && void submit()}

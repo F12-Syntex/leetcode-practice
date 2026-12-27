@@ -22,11 +22,13 @@ interface One {
 export function Picture({ drawings, large = false, taps }: { drawings: Drawings; large?: boolean; taps?: Taps }) {
   const ends = drawings.flatMap((d) => d.spans.flat());
   const line: [number, number] = [Math.min(...ends), Math.max(...ends)];
+  const named = drawings.some((d) => d.name);
   return (
     <div className={cx("flex flex-wrap items-start", large ? "gap-x-10 gap-y-5" : "gap-x-6 gap-y-3")}>
       {drawings.map((d, i) => (
         <figure key={i} className="min-w-0 max-w-full">
-          {d.name && <figcaption className="mb-1.5 text-small text-mute">{d.name}</figcaption>}
+          {/* One without a name still lines up with the ones beside it. */}
+          {named && <figcaption className="mb-1.5 text-small text-mute">{d.name || "\u00a0"}</figcaption>}
           <div className="max-w-full overflow-x-auto p-0.5">
             <One d={d} large={large} taps={i === 0 ? taps : undefined} line={line} />
           </div>

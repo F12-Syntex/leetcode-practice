@@ -10,33 +10,6 @@ export interface Play {
   puzzle: { ask: string; picture: PicturePlan; answers: string[][]; why: string; nudge: string } | null;
 }
 
-export interface Part {
-  name: string;
-  ask: string;
-  picture: PicturePlan;
-  /** When to show the picture, as an expression. Empty for the first moment it can be drawn. */
-  when: string;
-  /** Exactly one has nothing wrong with it. */
-  options: { text: string; wrong: string }[];
-  why: string;
-  write: string;
-  hint: string;
-  shape: string;
-  /** The whole solution as it stands after this part. */
-  code: string;
-  watch: string[];
-}
-export interface Lesson {
-  idea: string;
-  time: string;
-  space: string;
-  parts: Part[];
-  /** The finished solution in JavaScript, which the pictures come from. */
-  run: string;
-  /** What it runs on for the pictures. */
-  input: string;
-}
-
 /** A step can go round others, as a loop does. `lines` are the ones that are only its own. */
 export interface Step {
   id: string;
@@ -81,21 +54,22 @@ export interface Verdict {
 }
 
 export type Raw = Record<string, unknown>;
-const object = (v: unknown): Raw => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Raw) : {});
-const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(object) : []);
-const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+export const object = (v: unknown): Raw => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Raw) : {});
+export const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(object) : []);
+export const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+export const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 /** Code keeps its indents, and loses the fence some models put round it. */
-const code = (v: unknown) => (typeof v === "string" ? v.replace(/^\s*```\w*\n|\n?```\s*$/g, "").trimEnd() : "");
+export const code = (v: unknown) => (typeof v === "string" ? v.replace(/^\s*```\w*\n|\n?```\s*$/g, "").trimEnd() : "");
 
 /** Models wrap JSON in words or a code block now and then. */
-function json(answer: string): Raw {
+export function json(answer: string): Raw {
   try {
     return object(JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1)));
   } catch (error) {
     throw new Unusable(`It wasn't valid JSON (${error instanceof Error ? error.message : error}).`);
   }
 }
-const need = (ok: unknown, problem: string) => {
+export const need = (ok: unknown, problem: string) => {
   if (!ok) throw new Unusable(problem);
 };
 
@@ -113,23 +87,6 @@ export function readPlay(answer: string): Play {
   const works = puzzle.ask && puzzle.picture.length && answers.length;
   need(phrases.length || works, "It had no phrases and no puzzle.");
   return { phrases, puzzle: works ? puzzle : null };
-}
-
-export function readLesson(answer: string): Lesson {
-  const raw = json(answer);
-  const parts = list(raw.parts).map((p, i): Part => {
-    const options = list(p.options).map((o) => ({ text: text(o.text), wrong: text(o.wrong) })).filter((o) => o.text);
-    const part = {
-      name: text(p.name), ask: text(p.ask), picture: readPicture(p.picture), when: text(p.when).replace(/^=\s*/, ""), options,
-      why: text(p.why), write: text(p.write), hint: text(p.hint), shape: code(p.shape), code: code(p.code),
-      watch: Array.isArray(p.watch) ? p.watch.filter((w): w is string => typeof w === "string").map((w) => w.replace(/^this\./, "")) : [],
-    };
-    need(part.name && part.ask && part.write && part.code, `Part ${i + 1} is missing its name, ask, write or code.`);
-    need(options.length > 1 && options.filter((o) => !o.wrong).length === 1, `Part ${i + 1} needs exactly one option with an empty "wrong".`);
-    return part;
-  });
-  need(parts.length > 1, "It needs at least two parts.");
-  return { idea: text(raw.idea), time: text(raw.time), space: text(raw.space), parts, run: code(raw.run), input: text(raw.input) };
 }
 
 /** Shares the lines out. One in several steps belongs to the smallest, which says the most about it. */

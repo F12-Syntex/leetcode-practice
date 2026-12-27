@@ -1,6 +1,6 @@
 import { isNodes, type Moment, type Trace, type Traced } from "../run/moments";
-import type { Lesson } from "./answers";
 import { holds } from "./expression";
+import { builds, type Lesson } from "./lesson";
 import { show } from "./picture";
 
 /** What a variable held, in a form where a Set, a Map and an object with the same keys are alike. */
@@ -26,14 +26,14 @@ function past(cases: Trace[]): Past {
   return new Map([...all].map(([name, list]) => [name, list.join("\n")]));
 }
 
-/** What the code has to have done by the end of each part. Null when watching variables can't tell. */
+/** What the code has to have done by the end of each step that adds code. Null when watching variables can't tell. */
 export type Goals = (string[] | null)[];
 
-/** Runs of the lesson's own code after each part become what your code is held against. */
+/** Runs of the lesson's own code after each of those steps become what your code is held against. */
 export function goalsOf(lesson: Lesson, runs: Traced[]): Goals {
   const names = new Set<string>();
   let before = "";
-  return lesson.parts.map((part, i) => {
+  return builds(lesson).map((part, i) => {
     part.watch.forEach((w) => names.add(w));
     const did = past(runs[i].cases);
     const goal = [...names].flatMap((n) => did.get(n) ?? []);
@@ -53,7 +53,7 @@ function meets(goal: string[], mine: string[], used = new Set<number>()): boolea
   });
 }
 
-/** How many parts of the lesson your code already does. Passing every example is all of them. */
+/** How many of the steps that add code yours already does. Passing every example is all of them. */
 export function partsDone(goals: Goals, mine: Traced): number {
   if (mine.result.ok && mine.result.cases.length && mine.result.cases.every((c) => c.ok)) return goals.length;
   // The last part is only done when the answers are right.
