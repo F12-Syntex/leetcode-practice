@@ -59,7 +59,7 @@ export function TriesScreen() {
             {message.text || (library && count(tries.length, "try", "tries"))}
           </p>
           {status &&
-            (status.leetcode ? (
+            (status.leetcode === "ready" ? (
               <Button onClick={sync} disabled={syncing}>
                 <ArrowsClockwiseIcon size={16} className={syncing ? "animate-spin" : ""} />
                 {syncing ? "Syncing" : "Sync"}

@@ -15,6 +15,7 @@ A Next.js web app for practising LeetCode: solve problems in the app, sync attem
 - Design first, then build. Don't build a screen before its design has been agreed.
 - Keep the MVP simple. Leave out anything that isn't in the README's feature list unless asked.
 - Save every attempt, failed ones too. Skill levels and revisit dates are worked out from attempts, so losing one makes both wrong.
+- LeetCode is only reached through the extension and the user's open tab, never from the server.
 - This repo is public. LeetCode session cookies, API keys and personal practice data never go in it. Secrets live in `.env.local` and are read only on the server.
 - Use npm, and commit `package-lock.json`.
 

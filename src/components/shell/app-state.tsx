@@ -38,6 +38,7 @@ interface AppState {
 
 const Context = createContext<AppState | null>(null);
 
+const STATUS_MS = 3_000;
 const noChanges = () => () => {};
 
 export function useApp(): AppState {
@@ -75,9 +76,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void navigator.storage?.persist?.();
-    fetch("/api/status", { method: "POST" })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(setStatus, () => setStatus({ leetcode: false, ai: false }));
+    // The extension can come and go while the app is open, so this keeps asking its own server.
+    const ask = async () => {
+      if (document.visibilityState !== "visible") return;
+      const next: Status = await fetch("/api/status", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .catch(() => ({ leetcode: "missing", ai: false, extension: "", env: "" }));
+      setStatus((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    };
+    void ask();
+    const timer = setInterval(ask, STATUS_MS);
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ask);
+    };
   }, []);
 
   const read = useLiveQuery(async () => {

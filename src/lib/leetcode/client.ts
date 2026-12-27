@@ -3,11 +3,6 @@ import { LeetCodeError } from "./error";
 
 const BASE = "https://leetcode.com";
 
-export interface Credentials {
-  session: string;
-  csrf: string;
-}
-
 export interface FetchedProblem {
   slug: string;
   number: string;
@@ -63,8 +58,8 @@ export interface CodeInput {
 type Json = Record<string, unknown>;
 
 interface Options {
-  credentials: Credentials | null;
-  fetch?: typeof fetch;
+  /** Makes the request as the signed-in user. */
+  fetch: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   /** Shortest gap between two requests, so the app never hurries LeetCode. */
   gapMs?: number;
@@ -99,7 +94,7 @@ function difficulty(v: unknown): Difficulty {
 }
 
 /**
- * Talks to leetcode.com as the signed-in user.
+ * Talks to leetcode.com as the signed-in user. The extension runs this, through the open LeetCode tab.
  *
  * There is no official API. Every call here follows from something the user did:
  * opening a problem, searching, running, submitting or syncing. Nothing crawls,
@@ -111,8 +106,8 @@ export class LeetCodeClient {
   private readonly gapMs: number;
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly options: Options) {
-    this.fetch = options.fetch ?? fetch;
+  constructor(options: Options) {
+    this.fetch = options.fetch;
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.gapMs = options.gapMs ?? 1000;
   }
@@ -175,7 +170,6 @@ export class LeetCodeClient {
 
   /** Runs code against test input without making a submission. */
   async run(input: CodeInput & { tests: string }): Promise<RemoteRun> {
-    this.requireSession();
     const started = await this.post(`/problems/${encodeURIComponent(input.slug)}/interpret_solution/`, input.slug, {
       lang: input.lang,
       question_id: input.questionId,
@@ -196,7 +190,6 @@ export class LeetCodeClient {
 
   /** Makes a real submission and returns its id. The verdict comes from `judge`. */
   async submit(input: CodeInput): Promise<string> {
-    this.requireSession();
     const sent = await this.post(`/problems/${encodeURIComponent(input.slug)}/submit/`, input.slug, {
       lang: input.lang,
       question_id: input.questionId,
@@ -218,7 +211,6 @@ export class LeetCodeClient {
 
   /** One page of the user's own submissions, newest first. */
   async submissions(offset: number): Promise<{ items: PastSubmission[]; more: boolean }> {
-    this.requireSession();
     const page = await this.request(`/api/submissions/?offset=${offset}&limit=20`);
     if (!Array.isArray(page.submissions_dump)) throw new LeetCodeError("changed");
     return {
@@ -234,10 +226,6 @@ export class LeetCodeClient {
       })),
       more: page.has_next === true,
     };
-  }
-
-  private requireSession() {
-    if (!this.options.credentials) throw new LeetCodeError("signed_out");
   }
 
   private check(id: string): Promise<Json> {
@@ -263,35 +251,27 @@ export class LeetCodeClient {
     return this.request(path, {
       method: "POST",
       body: JSON.stringify(body),
-      referer: `${BASE}/problems/${encodeURIComponent(slug)}/`,
+      referrer: `${BASE}/problems/${encodeURIComponent(slug)}/`,
     });
   }
 
   /** One request at a time, with a gap after each. */
-  private request(path: string, init: { method?: string; body?: string; referer?: string } = {}): Promise<Json> {
+  private request(path: string, init: { method?: string; body?: string; referrer?: string } = {}): Promise<Json> {
     const result = this.queue.then(() => this.send(path, init));
     this.queue = result.catch(() => undefined).then(() => this.sleep(this.gapMs));
     return result;
   }
 
-  private async send(path: string, init: { method?: string; body?: string; referer?: string }): Promise<Json> {
-    const c = this.options.credentials;
+  private async send(path: string, init: { method?: string; body?: string; referrer?: string }): Promise<Json> {
     let res: Response;
     try {
       res = await this.fetch(BASE + path, {
         method: init.method ?? "GET",
         body: init.body,
-        // A redirect means a login page, and following it would send the session elsewhere.
-        redirect: "manual",
-        signal: AbortSignal.timeout(20_000),
-        headers: {
-          "content-type": "application/json",
-          origin: BASE,
-          referer: init.referer ?? `${BASE}/`,
-          ...(c ? { cookie: `LEETCODE_SESSION=${c.session}; csrftoken=${c.csrf}`, "x-csrftoken": c.csrf } : {}),
-        },
+        referrer: init.referrer ?? `${BASE}/`,
       });
     } catch (cause) {
+      if (cause instanceof LeetCodeError) throw cause;
       throw new LeetCodeError("unreachable", { cause });
     }
     if (res.status === 429) throw new LeetCodeError("rate_limited");

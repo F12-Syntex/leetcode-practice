@@ -47,7 +47,7 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
   const help = useHelp(slug);
 
   const row = library?.bySlug.get(slug);
-  const connected = status?.leetcode ?? false;
+  const connected = status?.leetcode === "ready";
   const target = row?.took ?? TARGET_MINUTES[problem.difficulty];
   const languages = problem.snippets.map((s) => ({ value: s.langSlug, label: s.lang }));
   const langName = languages.find((l) => l.value === lang)?.label ?? lang;

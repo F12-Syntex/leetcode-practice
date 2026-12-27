@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "LeetCode Practice",
+  "description": "Lets the LeetCode Practice app load problems and submit your code through your open LeetCode tab.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwNqHcatpmm1NwOczXcfkEp1tHb0ujrUsLOFl3K1fDPL20MY2YAytmxVhYL3QvenSzbcigtm2+6ZCZd+z///0N50pwv7slYfjjs20BrrVyK7m++DBM3xtDKqeHRXtm+Ie6j42DnN+yBsnrzoZLI87ADT5rjmncmfDfPvoNaAUdHNCJGJqP3LE5HNn9n5U4eIMTseS77/WjcKUNDrd1nNl1OEGX+8ZqS3EyR6vvMeTRc65+lWfuwwaSpUw/K6wElSZM/Y3/z4TItoOzeA/xs+psvqkvC+k/Wh8Iqyyp0qvKr2PvQByOI4pZCnftln3NhNcGkUdaR0Q6qC5AMV0hbW0CwIDAQAB",
+  "icons": { "128": "icon.png" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["alarms", "scripting", "storage"],
+  "host_permissions": ["https://leetcode.com/*", "http://127.0.0.1/*"]
+}

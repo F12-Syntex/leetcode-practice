@@ -1,6 +1,6 @@
-import type { Action, LeetCode } from "@/lib/leetcode/api";
+import type { Action } from "@/lib/leetcode/api";
 import { LeetCodeError } from "@/lib/leetcode/error";
-import { leetcode } from "@/lib/server/leetcode";
+import { link } from "@/lib/server/link";
 import { isFromThisApp } from "@/lib/server/same-origin";
 
 const text = (v: unknown, max = 200): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
@@ -23,7 +23,7 @@ const ACCEPTS: Record<Action, (args: unknown[]) => boolean> = {
   username: (args) => args.length === 0,
 };
 
-/** Passes one call from the browser on to LeetCode, which doesn't accept calls from other sites. */
+/** Passes one call from the page on to the extension, which makes it from the open LeetCode tab. */
 export async function POST(request: Request, { params }: RouteContext<"/api/leetcode/[action]">) {
   if (!isFromThisApp(request.headers)) return Response.json({ error: "Not allowed." }, { status: 403 });
   const { action } = await params;
@@ -32,8 +32,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/leet
     return Response.json({ error: "That request wasn't understood." }, { status: 400 });
   }
   try {
-    const api: LeetCode = leetcode();
-    const value = await (api[action as Action] as (...a: unknown[]) => Promise<unknown>).apply(api, args);
+    const value = await link().call(action as Action, args);
     return Response.json({ value }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (!(error instanceof LeetCodeError)) throw error;

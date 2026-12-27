@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
+import manifest from "../extension/manifest.json";
 import { buildPrompt, parseBug } from "@/lib/ai/coach";
-import { isFromThisApp } from "@/lib/server/same-origin";
+import { EXTENSION_ORIGIN } from "@/lib/leetcode/link";
+import { isFromExtension, isFromThisApp } from "@/lib/server/same-origin";
 
 it.each([
   ["localhost:3000", "http://localhost:3000", true],
@@ -12,6 +15,21 @@ it.each([
   ["localhost:3000", null, false],
 ])("host %s from %s: %s", (host, origin, allowed) => {
   expect(isFromThisApp(new Headers({ host, ...(origin ? { origin } : {}) }))).toBe(allowed);
+});
+
+it.each([
+  ["127.0.0.1:47321", EXTENSION_ORIGIN, true],
+  ["127.0.0.1:3000", "http://127.0.0.1:3000", false],
+  ["127.0.0.1:3000", "chrome-extension://another", false],
+  ["evil.example", EXTENSION_ORIGIN, false],
+])("extension calls to %s from %s: %s", (host, origin, allowed) => {
+  expect(isFromExtension(new Headers({ host, origin }))).toBe(allowed);
+});
+
+it("knows the extension by the id its key gives it", () => {
+  const hash = createHash("sha256").update(Buffer.from(manifest.key, "base64")).digest("hex").slice(0, 32);
+  const id = [...hash].map((h) => "abcdefghijklmnop"[parseInt(h, 16)]).join("");
+  expect(EXTENSION_ORIGIN).toBe(`chrome-extension://${id}`);
 });
 
 const context = { title: "T", difficulty: "Easy", topic: "Stack", text: "n <= 10^5", lang: "python3", code: "a = 1\nb = 2", verdict: "Wrong Answer" } as const;

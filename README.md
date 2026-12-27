@@ -2,7 +2,7 @@
 
 A web app for practising LeetCode and algorithms. You pick a problem, solve it in the app, and the attempt goes to your real LeetCode account. The app keeps the history LeetCode doesn't show you: how long each problem took, how long ago you solved it, and which topics you keep getting wrong.
 
-**Status:** the MVP is built. Loading, submitting and syncing are tested against a stand-in for LeetCode, not yet against the real site.
+**Status:** the MVP is built. Loading, submitting and syncing are tested against a stand-in for LeetCode, not yet with the real site.
 
 ## What it does
 
@@ -23,18 +23,23 @@ npm run dev
 
 Then open http://localhost:3000. It works without any keys: 27 problems are built in with written hints, and JavaScript runs in your browser.
 
-### Connect LeetCode and Claude
+### Connect LeetCode
 
-Copy `.env.example` to `.env.local`, fill in what you want to use, and restart the app.
+The app works through a browser extension and your own open LeetCode tab. The extension comes with the app, and `npm run dev` or `npm run build` puts it in `extension/dist`. Add it once to Chrome, Edge or Brave:
 
-| Key | What it's for |
-|---|---|
-| `LEETCODE_SESSION`, `LEETCODE_CSRF` | Submitting, syncing and running languages other than JavaScript. They're the `LEETCODE_SESSION` and `csrftoken` cookies from your browser |
-| `ANTHROPIC_API_KEY` | AI help. The model it uses needs an Anthropic account with 30-day data retention |
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Press **Load unpacked** and choose the `extension/dist` folder.
+3. Open leetcode.com in the same browser, sign in, and leave the tab open while you practise.
 
-The keys stay on your computer and are only read by the app's own server. Treat the cookies like a password, and only run the app on your own machine.
+Settings in the app says whether it's connected. The app can run in that browser, another one or the desktop window, as long as it's on the same computer at port 3000 or 47321. After an update the extension reloads itself.
 
-LeetCode has no official API, and its terms forbid scraping. The app sends a request only when you do something, but using it is still at your own risk.
+Your sign-in never leaves the browser. The extension can only load, search, run, submit and read your own submissions, and only the app on this computer can ask it to.
+
+LeetCode has no official API, and its terms forbid automated access. The app contacts it only when you do something, but using it is still at your own risk.
+
+### Connect Claude
+
+Copy `.env.example` to `.env.local`, add your `ANTHROPIC_API_KEY`, and restart the app. The model it uses needs an Anthropic account with 30-day data retention. The key stays on your computer and is only read by the app's own server.
 
 ### Your data and backups
 

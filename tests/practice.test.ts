@@ -49,7 +49,7 @@ const work = { slug: "koko", lang: "python3", code: "return 1", durationS: 600, 
 beforeEach(() => {
   remote = new FakeLeetCode();
   store = new Store(new PracticeDb(`test-${++databases}`));
-  const client = new LeetCodeClient({ credentials: { session: "s", csrf: "c" }, fetch: remote.fetch, sleep: async () => {} });
+  const client = new LeetCodeClient({ fetch: remote.fetch, sleep: async () => {} });
   practice = new Practice(store, client, () => NOW);
 });
 
@@ -59,7 +59,7 @@ describe("submit", () => {
     expect(a).toMatchObject({ status: "accepted", leetcodeId: "42", durationS: 600, passed: 5 });
     const sent = remote.requests.find((r) => r.path === "/problems/koko/submit/")!;
     expect(JSON.parse(String(sent.init.body))).toEqual({ lang: "python3", question_id: "907", typed_code: "return 1" });
-    expect(sent.init.headers).toMatchObject({ cookie: "LEETCODE_SESSION=s; csrftoken=c", "x-csrftoken": "c" });
+    expect(sent.init.referrer).toBe("https://leetcode.com/problems/koko/");
   });
 
   it.each([

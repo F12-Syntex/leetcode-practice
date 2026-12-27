@@ -1,4 +1,6 @@
 export type LeetCodeErrorKind =
+  | "no_extension"
+  | "no_tab"
   | "signed_out"
   | "blocked"
   | "rate_limited"
@@ -8,8 +10,10 @@ export type LeetCodeErrorKind =
   | "changed";
 
 const MESSAGES: Record<LeetCodeErrorKind, string> = {
-  signed_out: "LeetCode says you're signed out. Copy a fresh session from your browser into .env.local, then restart the app.",
-  blocked: "LeetCode blocked this request. Submit on leetcode.com, then sync to bring the try back.",
+  no_extension: "The LeetCode extension isn't connected. Settings shows how to add it.",
+  no_tab: "No LeetCode tab is open. Open leetcode.com in the browser with the extension, then try again.",
+  signed_out: "LeetCode says you're signed out. Sign in on your LeetCode tab, then try again.",
+  blocked: "LeetCode blocked this request. Look at your LeetCode tab: it may want to check that you're a person.",
   rate_limited: "LeetCode asked us to slow down. Wait a minute, then try again.",
   not_found: "LeetCode has no problem at that address.",
   paid_only: "This problem needs LeetCode Premium.",

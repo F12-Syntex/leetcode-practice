@@ -15,7 +15,7 @@ New problem and Settings are the only two windows. They share one component and 
 
 ## Where data lives
 
-Everything you make is in the browser's own database (IndexedDB, through Dexie). The Next.js server stores nothing. It does two things a web page can't: talk to LeetCode, which doesn't accept calls from other sites, and hold the LeetCode session and the Anthropic key.
+Everything you make is in the browser's own database (IndexedDB, through Dexie). The Next.js server stores nothing. It does two things a web page can't: pass LeetCode calls to the extension, and hold the Anthropic key.
 
 - `src/lib/db.ts` is the database, `store.ts` reads and writes it, `practice.ts` is what the screens call.
 - `src/lib/library.ts` turns the saved rows into what the screens show. Nothing it works out is stored, so changing the scoring never needs a migration.
@@ -28,13 +28,23 @@ Everything you make is in the browser's own database (IndexedDB, through Dexie).
 
 ## Trying code
 
-- **Run** checks the examples. JavaScript runs in the browser, in a worker that is stopped after three seconds. Other languages use LeetCode's own Run, which needs your session.
+- **Run** checks the examples. JavaScript runs in the browser, in a worker that is stopped after three seconds. Other languages use LeetCode's own Run, which needs the extension.
 - **Submit** saves the try first, then sends it. If it can't be sent, the try stays with the result of the examples and a button to send it later.
 - LeetCode's verdict always replaces the one from the examples.
 
 ## LeetCode
 
-There is no official API. The app uses your own session, sends one request at a time, and only when you do something: open a problem, search, run, submit or sync. Nothing runs on a timer. LeetCode's terms forbid scraping and let them close accounts, so nothing here should ever crawl or get around a block.
+There is no official API, so the app works through your own open, signed-in LeetCode tab.
+
+1. The page asks the app's server (`/api/leetcode/[action]`), as it would any API.
+2. The server hands the job to the extension, which keeps a question open at `/api/link`. `src/lib/server/link.ts` matches jobs and answers.
+3. The extension runs `src/lib/leetcode/client.ts` and makes each request from inside the LeetCode tab (`extension/in-tab.ts`), so the site sees its own page asking.
+
+Going through the server, not the page, is what lets the app run in Electron or another browser while LeetCode is open in Chrome. The extension looks for the app on two fixed ports, listed in `src/lib/leetcode/link.ts`.
+
+Safety: the server only takes answers from the extension's own id, which the `key` in `extension/manifest.json` fixes. The extension only does the listed actions, and never reads the session cookie.
+
+Requests go one at a time, and only when you do something: open a problem, search, run, submit or sync. LeetCode's terms forbid automated access and let them close accounts, so nothing here should ever crawl or get around a block.
 
 ## AI help
 
