@@ -96,8 +96,14 @@ const placeAsk = StateEffect.define<Placed>();
 /** Something under a line. Its place moves with the code around it. */
 const under = (place: typeof placeNote, side: number) => StateField.define<DecorationSet>({
   create: () => Decoration.none,
-  update(marks, tr) {
-    marks = marks.map(tr.changes);
+  update(before, tr) {
+    let marks = before.map(tr.changes);
+    // Its line was deleted. What it says may still be wanted, so it stays where that line was.
+    if (before.size && !marks.size) {
+      before.between(0, tr.startState.doc.length, (_, to, mark) => {
+        if (mark.spec.widget) marks = Decoration.set([mark.range(tr.state.doc.lineAt(tr.changes.mapPos(to)).to)]);
+      });
+    }
     for (const e of tr.effects) {
       if (!e.is(place)) continue;
       if (!e.value) {
@@ -353,6 +359,14 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     const frame = requestAnimationFrame(() => askHost.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     return () => cancelAnimationFrame(frame);
   }, [askHost, askLine]);
+
+  // Cards that come in above a note push it down, out of sight.
+  const reading = wide ? "" : (cards[0]?.key ?? "");
+  useEffect(() => {
+    if (!reading || !host.isConnected) return;
+    const timer = setTimeout(() => host.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
+    return () => clearTimeout(timer);
+  }, [reading, host]);
 
   useImperativeHandle(ref, () => {
     const set = (from: number, to: number, insert: string) => view.current?.dispatch({ changes: { from, to, insert }, annotations: Transaction.userEvent.of("input") });

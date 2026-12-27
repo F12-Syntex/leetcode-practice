@@ -5,7 +5,7 @@ import { store, useApp } from "@/components/shell/app-state";
 import type { CodeContext } from "@/lib/ai/help";
 import { runsHere, traceHere } from "@/lib/run";
 import type { Trace } from "@/lib/run/moments";
-import { readReading, type Reading } from "@/lib/teach/answers";
+import { readReading, readWrongEarly, Unusable, type Reading, type Wrong } from "@/lib/teach/answers";
 import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest } from "@/lib/teach/progress";
 import type { Case, Problem } from "@/lib/types";
@@ -25,6 +25,8 @@ interface Doing {
   busy: boolean;
   error: string;
 }
+/** What is known about the code before it is read. */
+export type Outcome = "works" | "failed" | "unknown";
 const IDLE: Doing = { busy: false, error: "" };
 
 /** What the AI knows about your code: which version it read, and what it said about each step. */
@@ -33,6 +35,8 @@ export function useReading(problem: Problem, lang: string, code: string) {
   const { status } = useApp();
   const [read, setRead] = useState<Read | null>(null);
   const [doing, setDoing] = useState(IDLE);
+  /** The mistake, which arrives before the steps do. */
+  const [early, setEarly] = useState<{ code: string; wrong: Wrong } | null>(null);
   const stop = useRef<AbortController | null>(null);
 
   const watch = useCallback(
@@ -63,20 +67,42 @@ export function useReading(problem: Problem, lang: string, code: string) {
 
   useEffect(() => () => stop.current?.abort(), []);
 
-  /** Reads the code. `failing` is the input it went wrong on, which is the one worth watching. Code that `works` has nothing wrong with it. */
+  /** Reads the code. `failing` is the input it went wrong on, which is the one worth watching. */
   const start = useCallback(
-    async (context: CodeContext, failing: Case | null, works: boolean) => {
+    async (context: CodeContext, failing: Case | null, outcome: Outcome) => {
       if (!status?.ai || !context.code.trim()) return;
       stop.current?.abort();
       const control = new AbortController();
       stop.current = control;
+      const works = outcome === "works";
+      setEarly(null);
       setDoing({ busy: true, error: "" });
       const input = failing ?? problem.cases[0] ?? { input: "", expected: null };
       try {
         const trace = await watch(context.code, input);
-        const about = trace ? `Input:\n${input.input}\n\n${digest(trace)}` : "It couldn't be run here. Write out the values in the pictures yourself, from the first example, instead of using \"=\".";
+        const about = trace ? `Input:\n${input.input}\n\n${digest(trace)}` : `It couldn't be run here. Write out the values in the pictures yourself, from this input, instead of using "=".\n\nInput:\n${input.input}`;
         const lines = context.code.split("\n").length;
-        const { value, answer } = await askFor({ ...context, kind: "read", about }, (text) => readReading(text, lines), { signal: control.signal });
+        let found = false;
+        let asked = false;
+        const read = (text: string) => {
+          const reading = readReading(text, lines);
+          // Asked for once more. After that the steps are still worth having.
+          if (outcome === "failed" && !reading.wrong && !asked) {
+            asked = true;
+            throw new Unusable("The code failed, so \"wrong\" has to say why, with \"line\" and \"ask\".");
+          }
+          return reading;
+        };
+        const { value, answer } = await askFor({ ...context, kind: "read", about }, read, {
+          signal: control.signal,
+          onText: (text) => {
+            if (works || found) return;
+            const wrong = readWrongEarly(text, lines);
+            if (!wrong || control.signal.aborted) return;
+            found = true;
+            setEarly({ code: context.code, wrong });
+          },
+        });
         const at = Date.now();
         if (control.signal.aborted) return;
         setRead({ reading: works ? { ...value, wrong: null } : value, code: context.code, at, trace, input: input.input });
@@ -93,6 +119,9 @@ export function useReading(problem: Problem, lang: string, code: string) {
   /** Where the lines that were read are now, by their old numbers. Null while nothing changed. */
   const moved = useMemo(() => (read && read.code !== code ? movedLines(read.code, code) : null), [read, code]);
   const stale = read !== null && !sameCode(read.code, code);
-  return { read, changed, moved, stale, start, ...doing };
+  /** The mistake in this code, as soon as it is known. */
+  const wrongIn = useCallback((text: string): Wrong | null => (early?.code === text ? early.wrong : read && sameCode(read.code, text) ? read.reading.wrong : null), [early, read]);
+  const readAll = (text: string) => read !== null && sameCode(read.code, text);
+  return { read, wrongIn, readAll, changed, moved, stale, start, ...doing };
 }
 export type ReadingState = ReturnType<typeof useReading>;

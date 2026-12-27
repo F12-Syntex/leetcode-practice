@@ -15,7 +15,7 @@ import type { Problem, RunResult } from "@/lib/types";
 import { PlayBox, usePlay, WordBox, type Explained } from "./play";
 import { ProblemText } from "./problem-text";
 
-export function ProblemPane({ problem, result, context }: { problem: Problem; result: RunResult | null; context: () => CodeContext }) {
+export function ProblemPane({ problem, result, changed, context }: { problem: Problem; result: RunResult | null; /** The code was changed after this result. */ changed: boolean; context: () => CodeContext }) {
   const state = usePlay(problem, context);
   // Words with a meaning of their own are there from the start. The AI adds what is particular to this problem.
   const words = useMemo<Explained[]>(() => {
@@ -70,15 +70,18 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
 
       <PlayBox state={state} />
 
-      {problem.cases.length > 0 && <Examples problem={problem} result={result} />}
+      {problem.cases.length > 0 && <Examples problem={problem} result={result} changed={changed} />}
     </>
   );
 }
 
-function Examples({ problem, result }: { problem: Problem; result: RunResult | null }) {
+function Examples({ problem, result, changed }: { problem: Problem; result: RunResult | null; changed: boolean }) {
   return (
     <section className="mt-6">
-      <h2 className="pb-2 font-semibold">Examples</h2>
+      <h2 className="pb-2 font-semibold">
+        Examples
+        {changed && result && result.cases.length > 0 && <span className="font-normal text-mute">, from before your last change</span>}
+      </h2>
       <ol className="font-mono text-small">
         {problem.cases.map((c, i) => {
           const r = result?.cases[i];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readHow, readLesson, readPlay, readReading, readSpeed, readVerdict, Unusable } from "@/lib/teach/answers";
+import { readHow, readLesson, readPlay, readReading, readSpeed, readVerdict, readWrongEarly, Unusable } from "@/lib/teach/answers";
 import { draw } from "@/lib/teach/picture";
 import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest, goalsOf, momentFor, partsDone } from "@/lib/teach/progress";
@@ -72,6 +72,14 @@ it("keeps steps inside the code and apart from each other", () => {
 it("gives a loop only the lines that no step inside it has", () => {
   const steps = [{ from: 4, to: 8, name: "Loop", does: "a" }, { from: 5, to: 6, does: "b" }, { from: 9, to: 9, does: "c" }, { from: 9, to: 9, does: "d" }];
   expect(readReading(JSON.stringify({ steps }), 9).steps.map((s) => s.lines)).toEqual([[4, 7, 8], [5, 6], [9]]);
+});
+
+it("finds the mistake before the rest has arrived", () => {
+  const wrong = { line: 2, happened: "It said \"}\".", ask: "What is in {x}?", when: "", tell: "t", more: true };
+  const whole = JSON.stringify({ says: "x", wrong, steps: [] });
+  expect(readWrongEarly(whole.slice(0, 40), 5)).toBeNull();
+  expect(readWrongEarly(whole.slice(0, whole.indexOf('"steps"')), 5)).toEqual(wrong);
+  expect(readWrongEarly('{"wrong": null, "steps": [{"line": 1, "ask": "a"}]}', 5)).toBeNull();
 });
 
 it("reads an answer to a question, with or without an example", () => {

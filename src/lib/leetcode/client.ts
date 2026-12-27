@@ -331,7 +331,8 @@ function toVerdict(r: Json): Verdict {
 
 function errorDetail(r: Json): string {
   const error = text(r.full_compile_error) || text(r.compile_error) || text(r.full_runtime_error) || text(r.runtime_error);
-  if (error) return error;
+  // The input it stopped on, which `explainError` takes off again.
+  if (error) return r.last_testcase ? `${error}\n\nInput:\n${text(r.last_testcase)}` : error;
   if (r.status_msg === "Wrong Answer" && r.last_testcase) {
     return `Input:\n${text(r.last_testcase)}\n\nYour answer:\n${text(r.code_output)}\n\nExpected:\n${text(r.expected_output)}`;
   }

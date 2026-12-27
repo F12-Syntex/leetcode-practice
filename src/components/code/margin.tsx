@@ -44,7 +44,10 @@ export function Margin({ view, host, cards, placeRef }: { view: RefObject<Editor
             const all = v.lineBlockAt(v.state.doc.line(Math.min(n, v.state.doc.lines)).from);
             return Array.isArray(all.type) ? (all.type.find((b) => b.type === BlockType.Text) ?? all) : all;
           };
-          return [...(box.current?.children ?? [])].map((el, i) => {
+          const all = [...(box.current?.children ?? [])];
+          // The cards were swapped before this ran. The new ones ask for themselves.
+          if (all.length !== (lines ? lines.split(",").length : 0)) return [];
+          return all.map((el, i) => {
             const [from, to] = lines.split(",")[i].split("-").map(Number);
             const code = [block(from).top + v.documentPadding.top, block(to).bottom + v.documentPadding.top];
             const top = Math.max(free, code[0]);

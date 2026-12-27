@@ -90,7 +90,9 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const [away, setAway] = useState(0);
   const wanted = Boolean(shown) && (!reading.read || reading.read.at !== away);
   const showSteps = wanted && ai && !walking && !fast && !blank;
-  const steps = useSteps(reading, showSteps, () => !check.passed && countHelp());
+  /** The code was changed after it was checked, so what the check said may not be true any more. */
+  const changedSince = check.checked !== "" && !sameCode(check.checked, code);
+  const steps = useSteps(reading, showSteps, check.note?.kind === "failed", () => !check.passed && countHelp());
 
   const context = useCallback(
     (): CodeContext => ({
@@ -100,7 +102,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
       text: htmlToText(problem.content),
       lang: langName,
       code: editor.current?.text() ?? "",
-      verdict: check.verdict(),
+      verdict: check.verdict(editor.current?.text() ?? ""),
     }),
     [problem, langName, check],
   );
@@ -122,8 +124,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
     const text = editor.current!.text();
     const result = await check.run(lang, text, connected);
     if (!phone) setTab("problem");
-    // What went wrong gets its steps straight away. Code that works is only read when you ask.
-    if (result && !result.ok && shown && !walking) void reading.start({ ...context(), code: text }, check.failing(), false);
+    // What went wrong is worked out straight away. Code that works is only read when you ask.
+    if (result && !result.ok && !walking) void reading.start({ ...context(), code: text }, check.failing(), "failed");
   };
 
   const submit = async () => {
@@ -135,12 +137,17 @@ export function Workspace({ problem, start, onLoad }: Props) {
     const status = await check.submit({ lang, code: text, durationS: time.read() ? Math.ceil(time.read() / 1000) : null, connected });
     if (status === "accepted" || status === "failed") {
       setWalking(false);
-      if (shown) void reading.start({ ...context(), code: text }, status === "failed" ? check.failing() : null, status === "accepted");
+      if (shown || status === "failed") void reading.start({ ...context(), code: text }, status === "failed" ? check.failing() : null, status === "accepted" ? "works" : "failed");
     }
     if (status !== "accepted") return;
     await time.reset();
     // The setting is on until it is turned off.
     if (ai && (await store.setting<boolean>(SETTINGS.autoNotes)) !== false) void writeNote({ ...context(), code: text });
+  };
+
+  const read = () => {
+    const known = check.verdict(code) !== "";
+    void reading.start(context(), known && !check.passed ? check.failing() : null, !known ? "unknown" : check.passed ? "works" : "failed");
   };
 
   const learn = () => {
@@ -207,7 +214,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const dress = useSame<Dress>({
     read: all.filter((n) => !changed.includes(n)),
     changed: marked ? changed : [],
-    look: steps.look,
+    look: steps.look ?? (check.note?.kind === "failed" && !changedSince ? (reading.wrongIn(check.note.code)?.line ?? null) : null),
     focus: steps.focus,
     steps: steps.colors,
     held: steps.held,
@@ -218,7 +225,10 @@ export function Workspace({ problem, start, onLoad }: Props) {
       bar={
         <>
           <BarTitle>{problem.title}</BarTitle>
-          <Chip check={check} onClick={() => setTab("problem")} />
+          <Chip check={check} changed={changedSince} onClick={() => {
+            setTab(phone && check.note?.kind !== "solved" ? "code" : "problem");
+            check.openNote();
+          }} />
           <span className="flex-1" />
           <span
             className={cx("mr-1 flex items-center gap-1.5 whitespace-nowrap tabular-nums max-md:hidden", time.ms > target * 60_000 ? "text-warn" : time.going ? "text-fg" : "text-mute")}
@@ -254,7 +264,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             />
           </div>
           <TabPanel value="problem" className="min-h-0 flex-1 overflow-auto px-gutter pt-4 pb-6 outline-none">
-            <ProblemPane key={problem.source} problem={problem} result={check.result} context={context} />
+            <ProblemPane key={problem.source} problem={problem} result={check.result} changed={changedSince} context={context} />
           </TabPanel>
           <TabPanel value="note" className="flex min-h-0 flex-1 flex-col px-gutter pt-4 pb-6 outline-none">
             <NotePane
@@ -269,7 +279,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
           </TabPanel>
         </Tabs>
 
-        <section aria-label="Code" className={cx("grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[48px_minmax(0,1fr)]", walking || tab === "code" ? "max-md:flex-1" : "max-md:hidden")}>
+        <section aria-label="Code" data-changed={changedSince || undefined} className={cx("grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[48px_minmax(0,1fr)]", walking || tab === "code" ? "max-md:flex-1" : "max-md:hidden")}>
           <EditorBar
             editor={editor}
             lang={lang}
@@ -283,7 +293,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
                 blank={blank}
                 lines={lines}
                 walking={walking ? (lesson.taught && !lesson.taught.goals ? "when you ask" : "as you type") : null}
-                onRead={() => void reading.start(context(), check.passed ? null : check.failing(), check.passed)}
+                onRead={read}
               />
             )}
             walking={walking}
@@ -332,6 +342,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
               onReadNote={() => setTab("note")}
               onUndoNote={(before) => void undoNote(before)}
               onClose={check.closeNote}
+              fail={{ changed: changedSince, reading: ai ? reading : null, onHelp: countHelp, onRead: read, onRun: () => !busy && void run() }}
             />
           </Editor>
         </section>
@@ -374,8 +385,10 @@ function useSame<T>(value: T): T {
 const CHIP = { ok: "bg-ok-tint text-ok", bad: "bg-bad-tint text-bad", wait: "bg-warn-tint text-warn", plain: "bg-track text-mute" };
 
 /** What the last Run or Submit said, beside the title. */
-function Chip({ check, onClick }: { check: Check; onClick: () => void }) {
-  const { text, tone } = check.summary();
+function Chip({ check, changed, onClick }: { check: Check; changed: boolean; onClick: () => void }) {
+  const said = check.summary();
+  // An old verdict on new code reads as if the new code has it.
+  const { text, tone } = changed && said.text && !check.busy ? ({ text: "Changed since you ran it", tone: "plain" } as const) : said;
   return (
     <span role="status" className="min-w-0">
       {text && (

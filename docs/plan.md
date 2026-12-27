@@ -75,7 +75,8 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **Words** such as "anagram" have a dotted underline in the problem text, and pressing one says what it means. The common ones are written in `src/lib/glossary.ts`, so they need no key. The AI adds the ones that belong to one problem.
 - **Problem in pictures** makes a small puzzle from the problem.
 - **Walk me through it** is a lesson for this problem. Each part asks a question, says why, then has you write that part. It never writes the code into your editor.
-- **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. If a step is wrong, it asks a question first and tells you only if you want.
+- **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. A step disappears when its lines are changed, because it's about code that's gone.
+- **What went wrong** opens under the code after every failed run or submit. It has the error, its line, the input and what the error means (`src/lib/explain-error.ts`, no key needed). The AI then asks one question about the first mistake, and explains it if you want. Other mistakes wait until that one is fixed.
 - **How do I** (Ctrl I) answers a question about the language under the line you're on, with a small example. It doesn't give away the solution, and it doesn't count as help.
 - **How fast it is** counts how often each line runs as the input grows.
 

@@ -63,8 +63,8 @@ const written = (lines: number[]) => {
   return { run: runs[0] ?? [], text: `${lines.length === 1 ? "Line" : "Lines"} ${text}` };
 };
 
-/** The steps beside the code, and which one is open. */
-export function useSteps({ read, stale, moved }: ReadingState, shown: boolean, onHelp: () => void) {
+/** The steps beside the code, and which one is open. While a mistake is `noted` under the code, its step doesn't say it again. */
+export function useSteps({ read, stale, moved }: ReadingState, shown: boolean, noted: boolean, onHelp: () => void) {
   const [open, setOpen] = useState<(Open & { at: number }) | null>(null);
   const [told, setTold] = useState(0);
   const at = read?.at ?? 0;
@@ -74,28 +74,34 @@ export function useSteps({ read, stale, moved }: ReadingState, shown: boolean, o
 
   useEscape(now !== null, () => setOpen(null));
 
-  /** Each step's lines as they are numbered now. Lines that changed since aren't known any more. */
-  const lines = !shown || !read ? [] : read.reading.steps.map((s) => (moved ? s.lines.flatMap((n) => moved.get(n) ?? []) : s.lines));
+  /** Each step's lines as they are numbered now. */
+  const lines = !shown || !read ? [] : read.reading.steps.map((s) => {
+    if (!moved) return s.lines;
+    const now = s.lines.flatMap((n) => moved.get(n) ?? []);
+    // A step whose lines were changed is about code that is gone, so it goes too.
+    return now.length === s.lines.length ? now : [];
+  });
   const colors: number[] = [];
   lines.forEach((own, i) => own.forEach((n) => (colors[n] = (i % COLORS) + 1)));
 
-  const cards: Card[] = !shown || !read ? [] : read.reading.steps.map((s, i) => {
+  const cards: Card[] = !shown || !read ? [] : read.reading.steps.flatMap((s, i) => {
+    if (!lines[i].length) return [];
     const { run, text: where } = written(lines[i]);
     const { wrong } = read.reading;
-    const bad = wrong !== null && wrong.line >= s.from && wrong.line <= s.to ? wrong : null;
+    const bad = !stale && wrong !== null && wrong.line >= s.from && wrong.line <= s.to ? wrong : null;
     const isOpen = now?.step === i;
-    return {
+    return [{
       key: `${at}-${i}`,
-      line: run[0] ?? s.lines[0],
-      to: run.at(-1) ?? s.lines[0],
+      line: run[0],
+      to: run.at(-1)!,
       color: (i % COLORS) + 1,
       node: (
         <StepCard
           number={i + 1}
           color={(i % COLORS) + 1}
           name={s.name}
-          where={run.length ? where : "Changed"}
-          text={bad ? (told === at ? bad.tell : bad.ask) : s.does}
+          where={where}
+          text={bad && !noted ? (told === at ? bad.tell : bad.ask) : s.does}
           bad={bad !== null}
           stale={stale}
           open={isOpen}
@@ -107,13 +113,13 @@ export function useSteps({ read, stale, moved }: ReadingState, shown: boolean, o
             if (bad && !isOpen) onHelp();
             setOpen(isOpen ? null : { step: i, time: null, at });
           }}
-          onTell={bad && told !== at && bad.tell ? () => {
+          onTell={bad && !noted && told !== at && bad.tell ? () => {
             onHelp();
             setTold(at);
           } : null}
         />
       ),
-    };
+    }];
   });
 
   const step = now ? read!.reading.steps[now.step] : null;

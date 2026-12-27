@@ -3,6 +3,7 @@ import type { LeetCode } from "./leetcode/api";
 import type { FetchedProblem, PastSubmission } from "./leetcode/client";
 import { LeetCodeError } from "./leetcode/error";
 import { acceptsAnyOrder, parseCases, parseSignature } from "./run/cases";
+import { explainError } from "./explain-error";
 import type { NewAttempt, Store } from "./store";
 import type { Attempt, Problem, RunResult, StartedProblem } from "./types";
 
@@ -68,7 +69,7 @@ export class Practice {
     return {
       ok: r.passed,
       error: r.detail || (r.answers.length ? null : r.verdict),
-      line: Number(/\bline (\d+)/i.exec(r.detail)?.[1]) || null,
+      line: r.detail ? explainError(r.detail, code).line : null,
       cases: r.detail
         ? []
         : cases.map((c, i) => {

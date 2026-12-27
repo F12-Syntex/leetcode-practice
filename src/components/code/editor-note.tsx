@@ -1,8 +1,10 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { redo } from "@/lib/format";
 import type { Listed } from "@/lib/roadmap";
 import type { NotePlace } from "./editor";
+import { FailNote } from "./fail-note";
 import { NoteAction, NoteBox, Thinking } from "./note-box";
 import { SpeedPanel } from "./speed-panel";
 import type { AutoNote } from "./use-auto-note";
@@ -28,13 +30,14 @@ interface Props {
   onUndoNote: (before: string) => void;
   onNext: () => void;
   onClose: () => void;
+  fail: Omit<ComponentProps<typeof FailNote>, "note" | "onClose">;
 }
 
 const Pre = ({ children }: { children: string }) => <pre className="mt-1 max-h-44 overflow-auto font-mono text-small whitespace-pre-wrap">{children}</pre>;
 
 export function notePlace(check: CheckNote | null, fast: Fast | null, blank: boolean): NotePlace | null {
   if (fast) return { line: "end", bad: false };
-  if (check?.kind === "stopped" || check?.kind === "failed") return { line: check.line ?? "end", bad: check.line !== null };
+  if (check?.kind === "failed") return { line: check.line ?? "end", bad: check.line !== null };
   return check || blank ? { line: "end", bad: false } : null;
 }
 
@@ -53,9 +56,11 @@ export function EditorNote(p: Props) {
     );
   }
 
-  if (check.kind === "stopped" || check.kind === "failed") {
+  if (check.kind === "failed") return <FailNote key={check.code} note={check} {...p.fail} onClose={p.onClose} />;
+
+  if (check.kind === "stopped") {
     return (
-      <NoteBox title={check.title} tone={check.kind === "stopped" && !check.broke ? "warn" : "bad"} onClose={p.onClose}>
+      <NoteBox title={check.title} tone="warn" onClose={p.onClose}>
         {check.detail && <Pre>{check.detail}</Pre>}
       </NoteBox>
     );

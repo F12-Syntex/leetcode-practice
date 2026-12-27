@@ -2,20 +2,26 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { practice, store } from "@/components/shell/app-state";
+import { explainError } from "@/lib/explain-error";
 import { LeetCodeError } from "@/lib/leetcode/error";
 import { runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
+import { sameCode } from "@/lib/teach/lines";
 import type { Attempt, AttemptStatus, Case, Problem, RunResult } from "@/lib/types";
 
 /** What opens under a line after a check. */
 export type CheckNote =
-  | { kind: "stopped"; code: string; line: number | null; title: string; detail: string; /** The code broke, and not the checking of it. */ broke: boolean }
+  | { kind: "stopped"; code: string; title: string; detail: string }
   | {
+      /** Your code went wrong, on the examples or on LeetCode. */
       kind: "failed";
       code: string;
       line: number | null;
       title: string;
-      detail: string;
+      error: string;
+      means: string;
+      /** The input it went wrong on, such as `s = "rat"`. */
+      input: string;
     }
   | { kind: "solved"; code: string; attempt: Attempt }
   | { kind: "waiting"; code: string };
@@ -29,12 +35,36 @@ interface Submission {
 
 const short = (s: string) => (s.length > 44 ? `${s.slice(0, 42)}…` : s);
 
-/** The first thing that went wrong, in one sentence. */
-function wrong(result: RunResult): { title: string; detail: string } {
-  if (result.error) return { title: result.line ? `It stopped on line ${result.line}.` : "It stopped before finishing.", detail: result.error };
+type Failed = CheckNote & { kind: "failed" };
+
+/** What the note says when code stops with an error. */
+function stoppedNote(problem: Problem, code: string, detail: string, line: number | null, input: string, about = ""): Failed {
+  const e = explainError(detail, code);
+  const at = line ?? e.line;
+  const seen = e.input ? describeInput(e.input, problem.signature) : input;
+  return { kind: "failed", code, line: at, title: `${at ? `Your code stopped on line ${at}.` : "Your code stopped before finishing."}${about}`, error: e.error, means: e.means, input: seen };
+}
+
+/** The first thing that went wrong when it ran on the examples. */
+function failedNote(problem: Problem, code: string, result: RunResult, here: boolean): Failed {
+  const input = (i: number) => (problem.cases[i] ? describeInput(problem.cases[i].input, problem.signature) : "");
+  // In the browser the examples before the one that stopped it are all there. LeetCode doesn't say how far it got.
+  if (result.error) return stoppedNote(problem, code, result.error, result.line, here && result.line ? input(result.cases.length) : "");
   const i = result.cases.findIndex((c) => c.ok === false);
+  if (i < 0) return { kind: "failed", code, line: null, title: "It didn't pass the examples.", error: "", means: "", input: "" };
   const c = result.cases[i];
-  return { title: `Example ${i + 1} gave ${short(c.got) || "nothing"} and should give ${short(c.expected ?? "")}.`, detail: "" };
+  return { kind: "failed", code, line: null, title: `Example ${i + 1} gave ${short(c.got) || "nothing"} and should give ${short(c.expected ?? "")}.`, error: "", means: "", input: input(i) };
+}
+
+/** LeetCode's words for a wrong answer on a hidden test. */
+const HIDDEN = /^Input:\n([\s\S]*?)\n\nYour answer:\n([\s\S]*?)\n\nExpected:\n([\s\S]*)$/;
+
+function judgedNote(problem: Problem, code: string, a: Attempt): Failed {
+  const tests = a.passed !== null && a.total ? ` It passed ${a.passed} of ${a.total} tests.` : "";
+  const hidden = HIDDEN.exec(a.detail);
+  if (!hidden) return a.verdict === "Wrong Answer" ? { kind: "failed", code, line: null, title: `Wrong answer.${tests}`, error: "", means: "", input: "" } : stoppedNote(problem, code, a.detail || a.verdict, null, "", tests);
+  const [, input, got, expected] = hidden;
+  return { kind: "failed", code, line: null, title: `One test gave ${short(got) || "nothing"} and should give ${short(expected)}.${tests}`, error: "", means: "", input: describeInput(input, problem.signature) };
 }
 
 export function useCheck(problem: Problem) {
@@ -42,10 +72,18 @@ export function useCheck(problem: Problem) {
   const [result, setResult] = useState<RunResult | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [note, setNote] = useState<CheckNote | null>(null);
-  const latest = useRef<{ result: RunResult | null; attempt: Attempt | null }>({ result: null, attempt: null });
+  /** The last note, for when it was closed and is wanted again. */
+  const last = useRef<CheckNote | null>(null);
+  const [checked, setChecked] = useState("");
+  const say = useCallback((n: CheckNote) => {
+    last.current = n;
+    setNote(n);
+  }, []);
+  const openNote = useCallback(() => setNote(last.current), []);
+  const latest = useRef<{ code: string; result: RunResult | null; attempt: Attempt | null }>({ code: "", result: null, attempt: null });
 
   const keep = useCallback((r: RunResult | null, a: Attempt | null) => {
-    latest.current = { result: r, attempt: a };
+    latest.current = { ...latest.current, result: r, attempt: a };
     setResult(r);
     setAttempt(a);
   }, []);
@@ -56,6 +94,7 @@ export function useCheck(problem: Problem) {
 
   const clear = useCallback(() => {
     closeNote();
+    last.current = null;
     keep(null, null);
   }, [closeNote, keep]);
 
@@ -64,7 +103,7 @@ export function useCheck(problem: Problem) {
     async (lang: string, code: string, connected: boolean): Promise<RunResult | null> => {
       if (runsHere(problem, lang)) return runHere(problem, code);
       const stop = (title: string, detail: string) => {
-        setNote({ kind: "stopped", code, line: null, title, detail, broke: false });
+        say({ kind: "stopped", code, title, detail });
         return null;
       };
       if (!connected) {
@@ -78,20 +117,22 @@ export function useCheck(problem: Problem) {
         return stop("Couldn't run it.", error instanceof LeetCodeError ? error.message : "Something went wrong. Try again.");
       }
     },
-    [problem],
+    [problem, say],
   );
 
   const run = useCallback(
     async (lang: string, code: string, connected: boolean): Promise<RunResult | null> => {
       setBusy("run");
       clear();
+      latest.current.code = code;
+      setChecked(code);
       const r = await examples(lang, code, connected);
       keep(r, null);
-      if (r?.error) setNote({ kind: "stopped", code, line: r.line, ...wrong(r), broke: true });
+      if (r && !r.ok) say(failedNote(problem, code, r, runsHere(problem, lang)));
       setBusy(null);
       return r;
     },
-    [clear, examples, keep],
+    [problem, clear, examples, keep, say],
   );
 
   /** Saves the try and gets it checked. Returns how it went, or null when it couldn't be saved. */
@@ -99,55 +140,55 @@ export function useCheck(problem: Problem) {
     async ({ lang, code, durationS, connected }: Submission): Promise<AttemptStatus | null> => {
       setBusy("submit");
       clear();
+      latest.current.code = code;
+      setChecked(code);
       try {
-        const checked = runsHere(problem, lang) ? await runHere(problem, code) : null;
-        setResult(checked);
+        const tried = runsHere(problem, lang) ? await runHere(problem, code) : null;
+        setResult(tried);
         const usedHelp = (await store.session(problem.slug))?.usedHelp ?? false;
-        const a = await practice.submit({ slug: problem.slug, lang, code, durationS, usedHelp }, checked, connected);
+        const a = await practice.submit({ slug: problem.slug, lang, code, durationS, usedHelp }, tried, connected);
         // The examples can pass while a hidden test fails, so the verdict decides what is shown.
-        keep(checked, a);
+        keep(tried, a);
 
         if (a.status === "accepted") {
-          setNote({ kind: "solved", code, attempt: a });
+          say({ kind: "solved", code, attempt: a });
           return a.status;
         }
         if (a.status !== "failed") {
-          setNote(a.status === "judging" ? { kind: "waiting", code } : { kind: "stopped", code, line: null, title: "Saved, but not checked.", detail: a.unsent, broke: false });
+          say(a.status === "judging" ? { kind: "waiting", code } : { kind: "stopped", code, title: "Saved, but not checked.", detail: a.unsent });
           return a.status;
         }
 
-        const byExample = checked && !checked.ok ? wrong(checked) : null;
-        setNote({
-          kind: "failed",
-          code,
-          line: checked?.line ?? null,
-          title: byExample?.title ?? `${a.verdict}${a.passed !== null && a.total ? `. It passed ${a.passed} of ${a.total} tests` : ""}.`,
-          detail: byExample ? byExample.detail : a.detail,
-        });
+        say(tried && !tried.ok ? failedNote(problem, code, tried, true) : judgedNote(problem, code, a));
         return a.status;
       } catch (error) {
-        setNote({ kind: "stopped", code, line: null, title: "Something went wrong while saving.", detail: error instanceof Error ? error.message : String(error), broke: true });
+        say({ kind: "stopped", code, title: "Something went wrong while saving.", detail: error instanceof Error ? error.message : String(error) });
         return null;
       } finally {
         setBusy(null);
       }
     },
-    [clear, keep, problem],
+    [clear, keep, problem, say],
   );
 
   /** The input the last check went wrong on, or null. */
   const failing = useCallback((): Case | null => {
     const { result: r, attempt: a } = latest.current;
+    const [, crashed] = (r?.error ?? "").split("\n\nInput:\n");
+    if (crashed) return { input: crashed, expected: null };
     const i = r && !r.ok ? (r.error ? r.cases.length : r.cases.findIndex((c) => c.ok === false)) : -1;
     if (problem.cases[i]) return problem.cases[i];
     // LeetCode names the hidden test in its answer.
-    const hidden = /^Input:\n([\s\S]*?)\n\nYour answer:[\s\S]*?\n\nExpected:\n([\s\S]*)$/.exec(a?.detail ?? "");
-    return hidden ? { input: hidden[1], expected: hidden[2] } : null;
+    const hidden = HIDDEN.exec(a?.detail ?? "");
+    if (hidden) return { input: hidden[1], expected: hidden[3] };
+    const [, stoppedOn] = (a?.detail ?? "").split("\n\nInput:\n");
+    return stoppedOn ? { input: stoppedOn, expected: null } : null;
   }, [problem]);
 
-  /** The outcome in words, for the AI. */
-  const verdict = useCallback((): string => {
-    const { result: r, attempt: a } = latest.current;
+  /** The outcome in words, for the AI. Empty when this isn't the code that was checked. */
+  const verdict = useCallback((code: string): string => {
+    const { code: checkedCode, result: r, attempt: a } = latest.current;
+    if (!sameCode(checkedCode, code)) return "";
     const words = a ? [a.verdict, a.detail] : [];
     if (r?.error) words.push(r.error);
     r?.cases.forEach((c, i) => {
@@ -172,8 +213,8 @@ export function useCheck(problem: Problem) {
     };
     /** The code that was checked last works, as far as anyone checked. */
     const passed = attempt ? attempt.status === "accepted" : (result?.ok ?? false);
-    return { busy, result, note, passed, run, submit, clear, closeNote, failing, verdict, summary };
-  }, [busy, result, attempt, note, run, submit, clear, closeNote, failing, verdict]);
+    return { busy, result, note, checked, passed, run, submit, clear, closeNote, openNote, failing, verdict, summary };
+  }, [busy, result, attempt, note, checked, run, submit, clear, closeNote, openNote, failing, verdict]);
 }
 
 export type Check = ReturnType<typeof useCheck>;
