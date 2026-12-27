@@ -301,6 +301,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             ref={editor}
             initial={start.code}
             lang={lang}
+            signature={problem.signature}
             prefs={prefs}
             note={notePlace(check.note, fast, blank && !walking)}
             dress={dress}

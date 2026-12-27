@@ -1,6 +1,6 @@
 "use client";
 
-import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completionKeymap, selectedCompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from "@codemirror/commands";
 import { bracketMatching, foldedRanges, foldGutter, foldKeymap, indentOnInput, indentRange, indentUnit, unfoldEffect } from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
@@ -14,6 +14,7 @@ import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { JOIN, look } from "./editor-theme";
+import type { Signature } from "@/lib/types";
 import { useEscape } from "@/components/ui/use-escape";
 import { countFound, FindBar, type Found } from "./find-bar";
 import { countGutter, dressed, dressField, type Dress } from "./editor-dress";
@@ -56,6 +57,8 @@ interface EditorProps {
   /** Only read when the editor is made. Give the editor a new `key` to load other code. */
   initial: string;
   lang: string;
+  /** What the problem's function is given, for the suggestions. */
+  signature: Signature | null;
   prefs: EditorPrefs;
   /** Where `children` go, between the lines of code. */
   note: NotePlace | null;
@@ -172,6 +175,14 @@ const guides = (() => {
 /** Keeps a couple of lines in view below the cursor. */
 const roomBelow = EditorView.scrollMargins.of(() => ({ bottom: 48 }));
 
+/** With a word fully typed, Enter means a new line, not picking that same word from the list. */
+const pastFullWord = (v: EditorView) => {
+  const picked = selectedCompletion(v.state);
+  const { head } = v.state.selection.main;
+  if (picked && !picked.apply && v.state.wordAt(head)?.to === head && v.state.sliceDoc(v.state.wordAt(head)!.from, head) === picked.label) closeCompletion(v);
+  return false;
+};
+
 const tidy = (v: EditorView) => {
   const changes = indentRange(v.state, 0, v.state.doc.length);
   if (!changes.empty) v.dispatch({ changes, userEvent: "indent" });
@@ -188,7 +199,7 @@ const unfoldAt = (state: EditorState, line: number | "end") => {
   return open;
 };
 
-export function Editor({ ref, initial, lang, prefs, note, children, dress, cards, onChange, onRun, onSubmit, onAsk, ask }: EditorProps) {
+export function Editor({ ref, initial, lang, signature, prefs, note, children, dress, cards, onChange, onRun, onSubmit, onAsk, ask }: EditorProps) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const text = useRef(initial);
@@ -221,6 +232,8 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
       state: EditorState.create({
         doc: text.current,
         extensions: [
+          // First, so these run before the suggestion list's own keys.
+          Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }, { key: "Mod-i", run: run("onAsk") }, { key: "Enter", run: pastFullWord }])),
           counting.current.of([]), lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true }),
@@ -240,7 +253,6 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
               };
             },
           }),
-          Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }, { key: "Mod-i", run: run("onAsk") }])),
           keymap.of([
             { key: "Tab", run: acceptCompletion },
             ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...foldKeymap, ...lintKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
@@ -298,11 +310,11 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
   useEffect(() => {
     let live = true;
     const extras = [isParsed(lang) ? mistakes(text.current) : [], canTidy(lang) ? keymap.of([{ key: "Shift-Alt-f", run: tidy }]) : []];
-    void languageSupport(lang).then((support) => live && view.current?.dispatch({ effects: language.current.reconfigure([support, extras]) }));
+    void languageSupport(lang, signature).then((support) => live && view.current?.dispatch({ effects: language.current.reconfigure([support, extras]) }));
     return () => {
       live = false;
     };
-  }, [lang]);
+  }, [lang, signature]);
 
   useEffect(() => view.current?.dispatch({ effects: wrapping.current.reconfigure(prefs.wrap ? EditorView.lineWrapping : []) }), [prefs.wrap]);
   useEffect(() => view.current?.requestMeasure(), [prefs.size]);

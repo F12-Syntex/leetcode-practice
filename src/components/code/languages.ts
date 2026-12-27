@@ -1,6 +1,8 @@
 import { completeAnyWord } from "@codemirror/autocomplete";
 import { LanguageSupport, StreamLanguage, type StreamParser } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
+import type { Signature } from "@/lib/types";
+import { pythonSuggestions } from "./python-suggest";
 import { memberNames, scope } from "./suggest";
 
 const simple = (parser: StreamParser<unknown>) => new LanguageSupport(StreamLanguage.define(parser));
@@ -13,16 +15,20 @@ const js = async (typescript: boolean): Promise<Extension> => {
   const s = m.javascript({ typescript });
   return [s, s.language.data.of({ autocomplete: m.scopeCompletionSource(scope()) }), s.language.data.of({ autocomplete: memberNames })];
 };
-const python = () => import("@codemirror/lang-python").then((m) => m.python());
+/** Its own suggestions would offer Python's inner names after a dot, so only the language itself is used. */
+const python = (lang: string) => async (signature: Signature | null): Promise<Extension> => {
+  const { pythonLanguage } = await import("@codemirror/lang-python");
+  return [new LanguageSupport(pythonLanguage), pythonLanguage.data.of({ autocomplete: pythonSuggestions(pythonLanguage.parser, lang, signature) })];
+};
 const clike = (name: "kotlin" | "csharp" | "scala" | "dart") => async () => withWords(simple((await import("@codemirror/legacy-modes/mode/clike"))[name]));
 
 /** Colours, indents and suggestions for each language. Each one loads only when it is picked. */
-const LOAD: Record<string, () => Promise<Extension>> = {
+const LOAD: Record<string, (signature: Signature | null) => Promise<Extension>> = {
   javascript: () => js(false),
   typescript: () => js(true),
-  python,
-  python3: python,
-  pythondata: python,
+  python: python("python"),
+  python3: python("python3"),
+  pythondata: python("pythondata"),
   java: () => import("@codemirror/lang-java").then((m) => withWords(m.java())),
   cpp: () => import("@codemirror/lang-cpp").then((m) => withWords(m.cpp())),
   c: () => import("@codemirror/lang-cpp").then((m) => withWords(m.cpp())),
@@ -38,7 +44,8 @@ const LOAD: Record<string, () => Promise<Extension>> = {
   erlang: () => import("@codemirror/legacy-modes/mode/erlang").then((m) => withWords(simple(m.erlang))),
 };
 
-export const languageSupport = (langSlug: string): Promise<Extension> => LOAD[langSlug]?.() ?? Promise.resolve([]);
+/** With the problem's signature, suggestions know what the function is given. */
+export const languageSupport = (langSlug: string, signature: Signature | null = null): Promise<Extension> => LOAD[langSlug]?.(signature) ?? Promise.resolve([]);
 
 /** Languages with a full grammar. The others only have colours, which can't tell a mistake or a right indent. */
 const PARSED = new Set(["javascript", "typescript", "python", "python3", "java", "cpp", "c", "golang", "rust"]);

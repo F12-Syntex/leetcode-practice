@@ -15,6 +15,8 @@ New problem is the only window, and it never changes size. Settings is a page, d
 
 The editor is CodeMirror. Its colours are the `--code-*` tokens in `globals.css` and its font is `--font-code`, so a new look only changes those. `editor-theme.ts` says which token goes where.
 
+Suggestions for Python come from `python-suggest.ts`. `python-types.ts` reads the code, without running it, to tell what each variable holds, using the problem's signature for the function's own parameters. `python-names.ts` lists what each type can do. They complete names and syntax, never a solution.
+
 ## Where data lives
 
 Everything you make is in the browser's own database (IndexedDB, through Dexie). The Next.js server stores nothing. It does two things a web page can't: pass LeetCode calls to the extension, and hold the OpenRouter key.

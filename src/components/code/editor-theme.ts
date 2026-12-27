@@ -94,11 +94,11 @@ const theme = EditorView.theme({
   ".cm-tooltip.cm-tooltip-lint": { fontFamily: "var(--font-sans)", fontSize: "13px" },
   ".cm-diagnostic, .cm-diagnostic-error": { padding: "7px 11px", border: "none" },
   ".cm-tooltip.cm-tooltip-autocomplete": { padding: "4px" },
-  ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-code)", fontSize: "13px", maxHeight: "224px", minWidth: "230px" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-code)", fontSize: "13px", maxHeight: "224px", minWidth: "230px", maxWidth: "min(460px, 92vw)" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { display: "flex", alignItems: "center", height: "28px", padding: "0 9px", borderRadius: "6px" },
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--app-active)", color: "var(--app-fg)" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "color-mix(in srgb, var(--app-fg) 13%, transparent)", color: "var(--app-fg)" },
   ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "700" },
-  ".cm-completionDetail": { marginLeft: "auto", paddingLeft: "18px", fontFamily: "var(--font-sans)", fontSize: "12px", fontStyle: "normal", color: "var(--app-mute)" },
+  ".cm-completionDetail": { marginLeft: "auto", paddingLeft: "18px", fontFamily: "var(--font-sans)", fontSize: "12px", fontStyle: "normal", color: "var(--app-mute)", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis" },
 });
 
 export const look = [theme, syntaxHighlighting(highlight)];

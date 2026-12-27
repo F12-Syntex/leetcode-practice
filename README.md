@@ -7,7 +7,7 @@ A web app for practising LeetCode and algorithms. You pick a problem, solve it i
 ## What it does
 
 - **Problems** is a sheet of everything you've started: tries, time spent coding, when to redo it, and your note. Type in the last row to start a new one.
-- **Code** has the problem beside an editor. Run checks the examples, Submit saves the try and sends it to LeetCode. The editor has suggestions, find and replace, folding, several cursors, and marks a mistake once you leave its line.
+- **Code** has the problem beside an editor. Run checks the examples, Submit saves the try and sends it to LeetCode. The editor suggests what each variable can do in Python and JavaScript, and has find and replace, folding, several cursors, and marks a mistake once you leave its line.
 - **Tries** lists every attempt, failed ones too, and syncs with LeetCode. The first sync brings in your whole history.
 - **Skills** is a road map of 13 topics in order, with how you're doing in each.
 - **AI help** teaches with pictures made for each problem. It can walk you through the solution one part at a time, checking your code as you write it. It shows what each step of your code does next to the lines, asks a question where one goes wrong, and shows how fast your code is. Press Ctrl I to ask how something is done in your language. It also writes a note for each problem you solve.
