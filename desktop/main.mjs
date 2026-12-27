@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, Notification, shell } from "electron";
-import { ADDRESS, APP_ID, APP_NAME, CLONE_DIR, HOME, LOG_DIR, PROFILE_DIR, PROGRAM_NAME, REPO } from "./paths.mjs";
+import { ADDRESS, APP_ID, APP_NAME, CLONE_DIR, HOME, LOG_DIR, PROFILE_DIR, REPO } from "./paths.mjs";
 import { startServer } from "./server.mjs";
+import { iconFile, updateShortcuts } from "./shortcuts.mjs";
 import { createUpdater } from "./updater.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +23,7 @@ let updating = null;
 
 function icon() {
   const updated = path.join(CLONE_DIR, "desktop", "icon.ico");
-  return existsSync(updated) ? updated : path.join(here, "icon.ico");
+  return iconFile(existsSync(updated) ? updated : path.join(here, "icon.ico"));
 }
 
 function savedWindow() {
@@ -99,30 +100,14 @@ function createWindow() {
   });
 }
 
-const shortcut = (name) => path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${name}.lnk`);
-
-/** Gives a shortcut made before the app was renamed its new name. */
-function renameShortcut() {
-  if (process.platform !== "win32" || !existsSync(shortcut(PROGRAM_NAME))) return;
+/** Pinning the open window to the taskbar copies the Start menu shortcut, icon included. */
+function refreshShortcuts() {
+  if (process.platform !== "win32") return;
   try {
-    renameSync(shortcut(PROGRAM_NAME), shortcut(APP_NAME));
+    updateShortcuts({ shell, appData: app.getPath("appData"), target: process.execPath, icon: icon(), install: process.argv.includes("--install") });
   } catch (error) {
     console.error(error);
   }
-}
-
-/** Pinning the open window to the taskbar copies this shortcut, icon included. */
-function addToStartMenu() {
-  if (process.platform !== "win32") return;
-  const link = shortcut(APP_NAME);
-  shell.writeShortcutLink(link, existsSync(link) ? "replace" : "create", {
-    target: process.execPath,
-    cwd: HOME,
-    description: "Practise LeetCode problems",
-    icon: icon(),
-    iconIndex: 0,
-    appUserModelId: APP_ID,
-  });
 }
 
 const showStart = () => window?.loadFile(path.join(here, "start.html"));
@@ -167,7 +152,7 @@ async function open() {
       }
       if (result.shellChanged) {
         await server.stop();
-        app.relaunch({ args: ["--updated"] });
+        app.relaunch({ args: ["--updated", ...process.argv.filter((arg) => arg === "--install")] });
         return app.exit();
       }
     } else {
@@ -175,8 +160,7 @@ async function open() {
     }
 
     await window?.loadURL(ADDRESS);
-    renameShortcut();
-    if (process.argv.includes("--install")) addToStartMenu();
+    refreshShortcuts();
     if (result.status === "failed") {
       console.error(result.error);
       new Notification({ title: "Opened the last working version", body: "The newest one couldn't be installed. The app will try again later." }).show();
