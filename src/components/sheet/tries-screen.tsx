@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useApp } from "@/components/shell/app-state";
-import { BarTitle, Message, Screen } from "@/components/shell/screen";
+import { Message, PageTitle, Screen } from "@/components/shell/screen";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { ArrowsClockwiseIcon } from "@/components/ui/icons";
@@ -40,8 +40,8 @@ export function TriesScreen() {
     <Screen
       bar={
         <>
-          <BarTitle>Tries</BarTitle>
-          <p role="status" className={cx("ml-1 min-w-0 flex-1 truncate", message.bad ? "text-bad" : "text-mute")} title={message.text}>
+          <PageTitle>Tries</PageTitle>
+          <p role="status" className={cx("min-w-0 flex-1 truncate", message.bad ? "text-bad" : "text-mute")} title={message.text}>
             {message.text || (library && count(tries.length, "try", "tries"))}
           </p>
           {status &&

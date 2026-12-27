@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { BarTitle, Screen } from "@/components/shell/screen";
+import { PageTitle, Screen } from "@/components/shell/screen";
 import { readTheme, saveTheme, watchTheme, type Theme } from "@/components/shell/theme";
 import { TabList, Tabs } from "@/components/ui/tabs";
 import { AiSection } from "./ai-section";
@@ -11,14 +11,8 @@ import { Section } from "./section";
 
 export function SettingsScreen() {
   return (
-    <Screen
-      bar={
-        <>
-          <BarTitle>Settings</BarTitle>
-          <span className="flex-1" />
-        </>
-      }
-    >
+    <Screen>
+      <PageTitle>Settings</PageTitle>
       <div className="h-full overflow-auto">
         <div className="max-w-[1120px] px-gutter pb-6">
           <AiSection />

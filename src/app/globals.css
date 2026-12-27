@@ -172,7 +172,36 @@
   }
 }
 
-/* Empty parts of the bar and the side bar move the desktop window. */
+/* The open page's tab: joined to the page below, with its feet curving out. */
+@utility page-tab {
+  @variant md {
+    z-index: 1;
+    height: 41px;
+    margin-bottom: -1px;
+    border-radius: 12px 12px 0 0;
+    background: var(--app-bg);
+    box-shadow: 0 0 0 1px var(--app-line);
+    clip-path: inset(-2px -13px 0);
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      width: 12px;
+      height: 12px;
+    }
+    &::before {
+      left: -12px;
+      background: radial-gradient(circle at 0 0, transparent 11px, var(--app-line) 11.5px 12px, var(--app-bg) 12.5px);
+    }
+    &::after {
+      right: -12px;
+      background: radial-gradient(circle at 100% 0, transparent 11px, var(--app-line) 11.5px 12px, var(--app-bg) 12.5px);
+    }
+  }
+}
+
+/* Empty parts of the window bar move the desktop window. */
 @utility window-drag {
   -webkit-app-region: drag;
   & :is(a, button, input, [role="status"]) {

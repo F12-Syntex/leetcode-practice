@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { BarTitle, Screen } from "@/components/shell/screen";
+import { PageTitle, Screen } from "@/components/shell/screen";
 import { SETTINGS, store, useApp, useSetting } from "@/components/shell/app-state";
 import { ArrowUpRightIcon, ColumnsIcon, FunctionIcon } from "@/components/ui/icons";
 import { Marks } from "@/components/ui/marks";
@@ -120,7 +120,7 @@ export function ProblemsScreen() {
     <Screen
       bar={
         <>
-          <BarTitle>Problems</BarTitle>
+          <PageTitle>Problems</PageTitle>
           <FormulaBar cell={`${String.fromCharCode(65 + col)}${line + 2}`} icon={<FunctionIcon size={16} />} text={row ? FORMULA[key](row, line + 2) : ""} />
           <SearchField value={search} onChange={setSearch} label="Search" className="w-[200px] max-md:h-[38px] max-md:w-auto max-md:flex-1" />
           <Menu label={<span className="max-md:max-w-[84px] max-md:truncate">{topic || "Every topic"}</span>} name={`Topic: ${topic || "every topic"}`} on={!!topic}>
