@@ -66,7 +66,7 @@ export function createUpdater({ home, repo, build = "npm run build", install = "
       delete env.NODE_ENV;
       delete env.ELECTRON_RUN_AS_NODE;
       // npm is a .cmd file on Windows, which only starts through a shell.
-      const child = spawn(command, { cwd, env, shell: true, windowsHide: true });
+      const child = spawn(command, { cwd, env, shell: true, windowsHide: true, detached: process.platform !== "win32" });
       const log = createWriteStream(logFile, { flags: "a" });
       log.write(`\n[${new Date().toISOString()}] ${command}\n`);
       let output = "";
@@ -79,7 +79,8 @@ export function createUpdater({ home, repo, build = "npm run build", install = "
 
       const stop = () => {
         if (process.platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-        else child.kill();
+        // The shell leads a group of its own, so what it started stops too.
+        else process.kill(-child.pid);
       };
       const timer = timeout && setTimeout(stop, timeout);
       signal?.addEventListener("abort", stop, { once: true });
