@@ -2,13 +2,12 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { practice, SETTINGS, store, useApp } from "@/components/shell/app-state";
+import { practice, SETTINGS, store, useApp, useSetting } from "@/components/shell/app-state";
 import { BarTitle, Screen } from "@/components/shell/screen";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
-import { CursorTextIcon, PlayIcon, QuestionIcon, TimerIcon } from "@/components/ui/icons";
+import { PlayIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/kbd";
-import { Menu, MenuChoices } from "@/components/ui/menu";
 import { TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { usePhone } from "@/components/ui/use-media";
 import type { CodeContext, HelpKind } from "@/lib/ai/help";
@@ -18,7 +17,8 @@ import { topicOf } from "@/lib/library";
 import { TARGET_MINUTES } from "@/lib/schedule";
 import type { Attempt, Problem } from "@/lib/types";
 import { codeFor } from "./code-screen";
-import { Editor, type EditorHandle } from "./editor";
+import { DEFAULT_PREFS, Editor, type EditorHandle } from "./editor";
+import { EditorBar } from "./editor-bar";
 import { EditorNote, notePlace } from "./editor-note";
 import { NotePane } from "./note-pane";
 import { ProblemPane } from "./problem-pane";
@@ -42,6 +42,8 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
   const editor = useRef<EditorHandle>(null);
   const [{ lang, code: initial, version }, setLoaded] = useState({ ...start, version: 0 });
   const [line, setLine] = useState(1);
+  const [saved, setPrefs] = useSetting(SETTINGS.editor, DEFAULT_PREFS);
+  const prefs = saved ?? DEFAULT_PREFS;
   const time = useActiveTime(slug);
   const check = useCheck(problem);
   const help = useHelp(slug);
@@ -130,6 +132,13 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
     editor.current?.replaceAll(before);
     check.closeNote();
   };
+  /** Undo brings back what was there. */
+  const startOver = () => {
+    const first = problem.snippets.find((s) => s.langSlug === lang);
+    if (!first) return;
+    closeNote();
+    editor.current?.replaceAll(first.code);
+  };
   const busy = check.busy !== null;
   return (
     <Screen
@@ -178,23 +187,24 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
           </TabPanel>
         </Tabs>
 
-        <section aria-label="Code" className={cx("grid min-h-0 min-w-0 grid-rows-[50px_minmax(0,1fr)]", tab === "code" ? "max-md:flex-1" : "max-md:hidden")}>
-          <div className="flex items-center gap-0.5 overflow-x-auto border-b border-line px-2.5">
-            <HelpButton icon={<QuestionIcon size={16} />} onClick={() => ask("hint")}>Hint</HelpButton>
-            <HelpButton icon={<CursorTextIcon size={16} />} onClick={() => ask("line")}>Explain line {line}</HelpButton>
-            <HelpButton icon={<TimerIcon size={16} />} onClick={() => ask("cost")}>How fast is this?</HelpButton>
-            <span className="flex-1" />
-            {languages.length > 1 && (
-              <Menu quiet label={langName} name={`Language: ${langName}`}>
-                <MenuChoices value={lang} onChange={(l) => void load(l)} choices={languages} />
-              </Menu>
-            )}
-          </div>
+        <section aria-label="Code" className={cx("grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[50px_minmax(0,1fr)]", tab === "code" ? "max-md:flex-1" : "max-md:hidden")}>
+          <EditorBar
+            editor={editor}
+            lang={lang}
+            languages={languages}
+            line={line}
+            prefs={prefs}
+            onLanguage={(l) => void load(l)}
+            onPrefs={setPrefs}
+            onAsk={ask}
+            onStartOver={startOver}
+          />
           <Editor
             key={version}
             ref={editor}
             initial={initial}
             lang={lang}
+            prefs={prefs}
             note={notePlace(check.note, help.answer)}
             onChange={(code) => void store.saveDraft(slug, lang, code, Date.now())}
             onLine={setLine}
@@ -219,15 +229,6 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
         </section>
       </div>
     </Screen>
-  );
-}
-
-function HelpButton({ icon, children, onClick }: { icon: React.ReactNode; children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="flex h-8 shrink-0 items-center gap-[7px] rounded-lg px-2.5 font-medium whitespace-nowrap text-mute transition-colors hover:bg-hover hover:text-fg">
-      {icon}
-      <span>{children}</span>
-    </button>
   );
 }
 

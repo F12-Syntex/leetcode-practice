@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { buttonClass } from "./button";
 import { cx } from "./cx";
 import { CaretDownIcon, CheckIcon } from "./icons";
+import { Kbd } from "./kbd";
 
 const ITEM = "flex h-8 items-center gap-[9px] rounded-[7px] pr-2.5 pl-[9px] whitespace-nowrap outline-none data-highlighted:bg-active";
 export const POPUP =
@@ -19,11 +20,13 @@ interface MenuProps {
   on?: boolean;
   quiet?: boolean;
   align?: "start" | "end";
+  /** Where the focus goes once it closes. True is the button. */
+  focusAfter?: () => HTMLElement | boolean;
   children: ReactNode;
 }
 
 /** A button that opens a menu. */
-export function Menu({ label, name, icon, on, quiet, align = "end", children }: MenuProps) {
+export function Menu({ label, name, icon, on, quiet, align = "end", focusAfter, children }: MenuProps) {
   return (
     <Base.Root modal={false}>
       <Base.Trigger aria-label={name} className={buttonClass(quiet ? "quiet" : "plain", "md", cx(on && "text-accent shadow-[inset_0_0_0_1px_var(--app-accent)]"))}>
@@ -33,7 +36,7 @@ export function Menu({ label, name, icon, on, quiet, align = "end", children }: 
       </Base.Trigger>
       <Base.Portal>
         <Base.Positioner sideOffset={6} align={align} collisionPadding={8} className="z-40">
-          <Base.Popup className={cx(POPUP, "max-h-(--available-height) min-w-[max(190px,var(--anchor-width))] origin-(--transform-origin) overflow-auto")}>
+          <Base.Popup finalFocus={focusAfter} className={cx(POPUP, "max-h-(--available-height) min-w-[max(190px,var(--anchor-width))] origin-(--transform-origin) overflow-auto")}>
             {children}
           </Base.Popup>
         </Base.Positioner>
@@ -75,3 +78,30 @@ export function MenuCheck({ checked, onChange, children }: { checked: boolean; o
     </Base.CheckboxItem>
   );
 }
+
+/** Something the menu does. `keys` shows the shortcut for it. */
+export function MenuAction({ onClick, keys, children }: { onClick: () => void; keys?: string[]; children: ReactNode }) {
+  return (
+    <Base.Item onClick={onClick} className={ITEM}>
+      {children}
+      {keys && (
+        <span className="ml-auto flex gap-0.5 pl-5">
+          {keys.map((k) => (
+            <Kbd key={k}>{k}</Kbd>
+          ))}
+        </span>
+      )}
+    </Base.Item>
+  );
+}
+
+export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Base.Group>
+      <Base.GroupLabel className="flex h-7 items-center px-[9px] text-small text-mute">{label}</Base.GroupLabel>
+      {children}
+    </Base.Group>
+  );
+}
+
+export const MenuLine = () => <Base.Separator className="mx-[9px] my-[5px] h-px bg-line" />;

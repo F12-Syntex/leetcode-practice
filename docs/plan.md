@@ -13,6 +13,8 @@ What the app is, how it's put together and why. The design is the prototype agre
 
 New problem and Settings are the only two windows. They share one component and never change size.
 
+The editor is CodeMirror. Its colours are the `--code-*` tokens in `globals.css` and its font is `--font-code`, so a new look only changes those. `editor-theme.ts` says which token goes where.
+
 ## Where data lives
 
 Everything you make is in the browser's own database (IndexedDB, through Dexie). The Next.js server stores nothing. It does two things a web page can't: pass LeetCode calls to the extension, and hold the Anthropic key.

@@ -34,10 +34,25 @@
   --app-bad-tint: light-dark(#fcefee, #382120);
   --app-on-bad: light-dark(#fff, #2a0d0a);
   --app-note: light-dark(#f2f4f5, #212628);
-  --app-kw: light-dark(#8a2fa0, #d59be6);
-  --app-str: light-dark(#1c6e3f, #8fd6a8);
-  --app-num: light-dark(#a14a00, #efb27a);
-  --app-fn: light-dark(#1f5aa8, #8fbcf5);
+
+  /* The code editor. */
+  --code-bg: var(--app-bg);
+  --code-fg: light-dark(#1f2124, #dcdee0);
+  --code-caret: var(--app-fg);
+  --code-gutter: light-dark(#6f747a, #888d93);
+  --code-line: light-dark(#0000000a, #ffffff0a);
+  --code-guide: light-dark(#e6e7e9, #2a2d30);
+  --code-guide-on: light-dark(#b9bcc0, #54595e);
+  --code-selection: light-dark(#d6e4f7, #263a56);
+  --code-match: light-dark(#00000012, #ffffff17);
+  --code-found: light-dark(#fbe08a, #6a5415);
+  --code-keyword: light-dark(#2b59a8, #8db4ec);
+  --code-function: light-dark(#0b6672, #7ec3cd);
+  --code-type: light-dark(#754a86, #c5a5d3);
+  --code-string: light-dark(#805300, #dab87c);
+  --code-number: light-dark(#a3432a, #e6a08a);
+  --code-punctuation: light-dark(#5c6166, #9da3a9);
+  --code-comment: light-dark(#6b7076, #888e95);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -78,6 +93,7 @@
 
   --font-sans: var(--font-plex-sans), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+  --font-code: var(--font-jetbrains-mono), ui-monospace, Consolas, monospace;
 
   --text-tiny: 11.5px;
   --text-small: 12.5px;
