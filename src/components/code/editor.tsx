@@ -143,6 +143,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
   const text = useRef(initial);
   const language = useRef(new Compartment());
   const wrapping = useRef(new Compartment());
+  const measured = useRef(new Compartment());
   /** Find is drawn by React too, inside CodeMirror's own panel. Null while it is closed. */
   const [find, setFind] = useState<{ view: EditorView; host: HTMLElement; found: Found } | null>(null);
   /** The note is drawn in here by React, and CodeMirror puts this between its lines. */
@@ -169,7 +170,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
           lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true }),
-          guides, look, noteField, roomBelow, language.current.of([]), wrapping.current.of([]),
+          guides, look, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
           search({
             top: true,
             createPanel: (view) => {
@@ -202,11 +203,12 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
       }),
     });
     view.current = v;
-    // The note grows as its text arrives, and the lines below have to move down with it.
-    const resized = new ResizeObserver(() => v.requestMeasure());
+    // The numbers are placed by measuring the code. The editor only measures its lines again when its own height or
+    // theme changes, so when a font, a style or a note changes them later, swapping in an empty theme makes it look.
+    const measure = () => v.dispatch({ effects: measured.current.reconfigure(EditorView.theme({})) });
+    const resized = new ResizeObserver(measure);
     resized.observe(host);
-    // The numbers are placed by measuring the code, and the code font can arrive after that.
-    const measure = () => v.requestMeasure();
+    resized.observe(v.contentDOM.firstElementChild!);
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
       resized.disconnect();
