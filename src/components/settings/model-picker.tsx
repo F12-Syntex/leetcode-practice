@@ -1,7 +1,7 @@
 "use client";
 
 import { Combobox } from "@base-ui/react/combobox";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SETTINGS, useSetting } from "@/components/shell/app-state";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -17,7 +17,8 @@ const matches = (m: Model, typed: string) => {
   return typed.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 };
 
-export function ModelPicker() {
+/** `children` sit beside the button. */
+export function ModelPicker({ children }: { children?: ReactNode }) {
   const [id, setId] = useSetting<string>(SETTINGS.model, AUTO);
   const [list, setList] = useState<Model[] | null>(null);
   const [error, setError] = useState("");
@@ -38,14 +39,15 @@ export function ModelPicker() {
   const gone = list && id && !items.some((m) => m.id === id);
 
   return (
-    <div className="mt-6">
+    <div>
       <Combobox.Root items={items} value={picked} onValueChange={(m) => m && setId(m.id)} isItemEqualToValue={(a, b) => a.id === b.id} itemToStringLabel={(m: Model) => m.name} filter={matches} autoHighlight>
-        <Combobox.Label className="font-medium">Model</Combobox.Label>
-        <div className="mt-1.5">
-          <Combobox.Trigger className={buttonClass("plain", "md", "w-[440px] max-w-full")}>
+        <Combobox.Label className="sr-only">Model</Combobox.Label>
+        <div className="flex flex-wrap gap-2">
+          <Combobox.Trigger className={buttonClass("plain", "md", "min-w-[200px] max-w-full shrink!")}>
             <span className="mr-auto truncate">{picked?.name}</span>
             <CaretUpDownIcon size={14} className="shrink-0 text-mute" />
           </Combobox.Trigger>
+          {children}
         </div>
         <Combobox.Portal>
           <Combobox.Positioner sideOffset={6} align="start" collisionPadding={12} className="z-40">
@@ -70,8 +72,8 @@ export function ModelPicker() {
           </Combobox.Positioner>
         </Combobox.Portal>
       </Combobox.Root>
-      <p className="mt-2 max-w-[70ch] text-mute">
-        {id === AUTO ? "OpenRouter picks a model for each question, so the price varies." : picked?.price ? `${priceOf(picked)}, for a million tokens. That's about 750,000 words.` : ""}
+      <p className="mt-2 text-mute">
+        {id === AUTO ? "OpenRouter picks a model for each question, so the price varies." : picked?.price && priceOf(picked) !== "Free" ? `${priceOf(picked)}, for a million tokens. That's about 750,000 words.` : ""}
       </p>
       {gone && <p role="alert" className="mt-2 text-bad">OpenRouter doesn&apos;t list this model any more. Pick another one.</p>}
       {error && (

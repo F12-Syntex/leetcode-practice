@@ -11,7 +11,7 @@ What the app is, how it's put together and why. The design is the prototype agre
 | Skills | `/skills` | 13 topics in learning order on a map you can drag and zoom. Pressing one opens its problems in place |
 | Code | `/problems/[slug]` | The problem, note or past tries beside the editor. Help opens under the line it's about |
 
-New problem is the only window, and it never changes size. Settings is a page.
+New problem is the only window, and it never changes size. Settings is a page, drawn as a map of what the app talks to: a line is dashed until that place is connected.
 
 The editor is CodeMirror. Its colours are the `--code-*` tokens in `globals.css` and its font is `--font-code`, so a new look only changes those. `editor-theme.ts` says which token goes where.
 

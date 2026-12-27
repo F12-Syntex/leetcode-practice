@@ -104,6 +104,9 @@
   --text-body: 14px;
   --text-title: 16px;
 
+  /* Room for the Settings map side by side. Under this it stacks. */
+  --breakpoint-map: 1120px;
+
   /* The window bar. BAR in desktop/main.mjs goes with it. */
   --spacing-bar: 48px;
   /* Where the text on every page starts, in the bar and under it. */
