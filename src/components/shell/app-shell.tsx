@@ -12,7 +12,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     <MotionConfig reducedMotion="user">
       <TipProvider>
         <AppProvider>
-          <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[var(--spacing-bar)_minmax(0,1fr)] bg-frame max-md:grid-rows-[minmax(0,1fr)_auto]">
+          <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[var(--spacing-bar)_minmax(0,1fr)] bg-frame max-md:grid-rows-[minmax(0,1fr)_auto] max-md:pt-[env(titlebar-area-height,0px)]">
+            {/* The tabs are at the bottom of a narrow window, so the desktop app needs a bar for its buttons. */}
+            <div aria-hidden className="window-drag fixed inset-x-0 top-0 h-[env(titlebar-area-height,0px)] md:hidden" />
             <Suspense fallback={<div />}>
               <PageTabs />
             </Suspense>
