@@ -118,8 +118,8 @@ const guides = (() => {
   return indentationMarkers({ colors: { light: plain, dark: plain, activeLight: active, activeDark: active } });
 })();
 
-/** The dock covers the bottom of the code, so the cursor stays above it. */
-const clearOfDock = EditorView.scrollMargins.of(() => ({ bottom: 96 }));
+/** Keeps a couple of lines in view below the cursor. */
+const roomBelow = EditorView.scrollMargins.of(() => ({ bottom: 48 }));
 
 const tidy = (v: EditorView) => {
   const changes = indentRange(v.state, 0, v.state.doc.length);
@@ -169,7 +169,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
           lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true }),
-          guides, look, noteField, clearOfDock, language.current.of([]), wrapping.current.of([]),
+          guides, look, noteField, roomBelow, language.current.of([]), wrapping.current.of([]),
           search({
             top: true,
             createPanel: (view) => {
@@ -205,8 +205,12 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
     // The note grows as its text arrives, and the lines below have to move down with it.
     const resized = new ResizeObserver(() => v.requestMeasure());
     resized.observe(host);
+    // The numbers are placed by measuring the code, and the code font can arrive after that.
+    const measure = () => v.requestMeasure();
+    document.fonts.addEventListener("loadingdone", measure);
     return () => {
       resized.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
       v.destroy();
       view.current = null;
     };

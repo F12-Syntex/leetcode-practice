@@ -1,6 +1,6 @@
 # Build plan
 
-What the app is, how it's put together and why. The design is the prototype agreed on 26 December 2026: a workbook-style sheet, a floating dock and a skill tree you can move around in.
+What the app is, how it's put together and why. The design is the prototype agreed on 26 December 2026: a workbook-style sheet and a skill tree you can move around in. On 27 December the green and the floating dock made way for greys and a side bar that shares one frame with the window bar. Every page starts its text at `--spacing-gutter`, in the bar and under it.
 
 ## Screens
 

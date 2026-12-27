@@ -46,7 +46,7 @@ export function AddRow({ n, span, library }: { n: number; span: number; library:
           }}
         >
           {/* The cell scrolls sideways with wide sheets, so the field sticks to the left edge. */}
-          <label className="sticky left-11 flex w-[min(100%,calc(100vw-60px))] items-center gap-2 px-[11px] text-mute">
+          <label className="sticky left-12 flex w-[min(100%,calc(100vw-60px))] items-center gap-2 px-3 text-mute">
             <PlusIcon size={16} className="shrink-0" />
             <Autocomplete.Input
               placeholder="New problem: name, number or link"

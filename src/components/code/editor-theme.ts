@@ -25,15 +25,15 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--font-code)", fontVariantLigatures: "none", lineHeight: "1.65", containerType: "inline-size" },
   // As wide as the editor, not the code, so a long answer wraps and stays put when long lines are scrolled.
   // The flow root keeps the note's margins inside it, so the line numbers below stay level with their lines.
-  ".cm-note": { display: "flow-root", position: "sticky", left: `${NUMBERS + FOLDS}em`, width: `calc(100cqw - ${NUMBERS + FOLDS}em - 8px)`, scrollMarginBottom: "96px" },
-  // Room at the end, so the last line can be scrolled clear of the dock.
-  ".cm-content": { padding: "14px 0 110px", caretColor: "var(--code-caret)" },
+  ".cm-note": { display: "flow-root", position: "sticky", left: `${NUMBERS + FOLDS}em`, width: `calc(100cqw - ${NUMBERS + FOLDS}em - 8px)`, scrollMarginBottom: "48px" },
+  // Room at the end, so the last line can be scrolled up from the edge.
+  ".cm-content": { padding: "14px 0 48px", caretColor: "var(--code-caret)" },
   ".cm-line": { padding: "0 16px 0 6px" },
   ".cm-cursor": { borderLeft: "2px solid var(--code-caret)", marginLeft: "-1px" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { background: "var(--code-selection)" },
 
   ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--code-gutter)", border: "none" },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.3em 0 0.6em", minWidth: `${NUMBERS}em`, fontVariantNumeric: "tabular-nums" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.3em 0 0.8em", minWidth: `${NUMBERS}em`, fontVariantNumeric: "tabular-nums" },
   ".cm-foldGutter .cm-gutterElement": { width: `${FOLDS}em`, display: "grid", placeItems: "center" },
   ".cm-fold": { width: "100%", display: "grid", placeItems: "center", cursor: "pointer", opacity: "0", transition: "opacity 120ms" },
   ".cm-fold svg": { width: "0.75em", height: "0.75em" },

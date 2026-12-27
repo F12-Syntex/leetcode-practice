@@ -20,7 +20,7 @@ export function SettingsScreen() {
       }
     >
       <div className="h-full overflow-auto">
-        <div className="mx-auto max-w-[1080px] px-8 pb-28 max-md:px-[18px]">
+        <div className="max-w-[1120px] px-gutter pb-6">
           <AiSection />
           <LeetCodeSection />
           <Section title="Backups" about="Everything you do is saved in this browser. The app backs it up every 30 minutes while you use it. Clearing this site's data in the browser removes the backups too, so save a file now and then.">

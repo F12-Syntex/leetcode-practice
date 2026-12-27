@@ -43,7 +43,7 @@ export function EditorBar({ editor, lang, languages, line, prefs, onLanguage, on
   };
 
   return (
-    <div className="flex items-center gap-0.5 border-b border-line px-2.5">
+    <div className="flex items-center gap-0.5 border-b border-line px-1">
       {languages.length > 1 ? (
         <Menu quiet align="start" label={<span className="text-fg">{langName}</span>} name={`Language: ${langName}`}>
           <MenuChoices value={lang} onChange={onLanguage} choices={languages} />
@@ -61,7 +61,7 @@ export function EditorBar({ editor, lang, languages, line, prefs, onLanguage, on
         <MagnifyingGlassIcon size={16} />
       </IconButton>
       <CopyButton text={() => editor.current?.text() ?? ""} />
-      <Menu quiet label={<TextAaIcon size={18} />} name="Editor options" focusAfter={focusAfter}>
+      <Menu quiet label={<TextAaIcon size={16} />} name="Editor options" focusAfter={focusAfter}>
         <MenuGroup label="Text size">
           <MenuChoices value={String(prefs.size)} onChange={(v) => onPrefs({ ...prefs, size: Number(v) })} choices={SIZES} />
         </MenuGroup>
@@ -83,7 +83,7 @@ function HelpButton({ icon, children, onClick }: { icon: ReactNode; children: Re
     <button
       type="button"
       onClick={onClick}
-      className="flex h-8 shrink-0 items-center gap-[7px] rounded-lg px-2.5 font-medium whitespace-nowrap text-mute tabular-nums transition-colors hover:bg-hover hover:text-fg focus-visible:-outline-offset-2"
+      className="flex h-8 shrink-0 items-center gap-[7px] rounded-full px-3 font-medium whitespace-nowrap text-mute tabular-nums transition-colors hover:bg-hover hover:text-fg focus-visible:-outline-offset-2"
     >
       {icon}
       <span>{children}</span>

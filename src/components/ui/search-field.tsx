@@ -23,7 +23,7 @@ export function SearchField({ value, onChange, label, className }: { value: stri
   }, []);
 
   return (
-    <div className={cx("group flex h-control min-w-0 items-center gap-2 rounded-control bg-control pr-[7px] pl-[11px] text-mute shadow-control transition-shadow focus-within:shadow-focus", className)}>
+    <div className={cx("group flex h-control min-w-0 items-center gap-2 rounded-control bg-control pr-2 pl-3 text-mute shadow-control transition-shadow focus-within:shadow-focus", className)}>
       <MagnifyingGlassIcon size={16} className="shrink-0" />
       <input
         ref={input}
@@ -42,7 +42,7 @@ export function SearchField({ value, onChange, label, className }: { value: stri
             onChange("");
             input.current?.focus();
           }}
-          className="grid size-[22px] place-items-center rounded-md hover:bg-active hover:text-fg"
+          className="grid size-[22px] place-items-center rounded-full hover:bg-active hover:text-fg"
         >
           <XIcon size={14} />
         </button>

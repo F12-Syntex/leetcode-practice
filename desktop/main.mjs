@@ -36,7 +36,17 @@ function savedWindow() {
 const isWeb = (url) => /^https?:\/\//.test(url);
 const isOurs = (url) => URL.canParse(url) && new URL(url).origin === ADDRESS;
 
+/** One less than --spacing-bar in the app, so the line under the bar runs all the way across. */
+const BAR = 47;
+
+/** Windows draws its own buttons over the app's bar, so they take the bar's colour. */
+function barColors(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return { color, symbolColor: r + g + b > 382 ? "#1a1a1a" : "#ededed", height: BAR };
+}
+
 function createWindow() {
+  const frame = nativeTheme.shouldUseDarkColors ? "#121212" : "#ececec";
   const { maximized, ...bounds } = savedWindow();
   window = new BrowserWindow({
     ...bounds,
@@ -45,11 +55,17 @@ function createWindow() {
     title: APP_NAME,
     icon: icon(),
     autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#141718" : "#ffffff",
+    backgroundColor: frame,
+    titleBarStyle: "hidden",
+    titleBarOverlay: barColors(frame),
   });
   if (maximized) window.maximize();
 
   const { webContents } = window;
+  // The page says its colour in a theme-color tag, which also changes with the setting in the app.
+  webContents.on("did-change-theme-color", (_event, color) => {
+    if (color) window.setTitleBarOverlay(barColors(color));
+  });
   // LeetCode and other sites open in the normal browser, where you're signed in.
   webContents.setWindowOpenHandler(({ url }) => {
     if (isWeb(url)) shell.openExternal(url);
@@ -97,7 +113,7 @@ function addToStartMenu() {
   });
 }
 
-const showStart =() => window?.loadFile(path.join(here, "start.html"));
+const showStart = () => window?.loadFile(path.join(here, "start.html"));
 const tell = (state) => window?.webContents.executeJavaScript(`show(${JSON.stringify(state)})`).catch(() => {});
 
 async function fail(error) {

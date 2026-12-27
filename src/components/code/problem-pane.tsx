@@ -43,7 +43,7 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
         </span>
         <a href={`https://leetcode.com/problems/${problem.slug}/`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-accent">
           LeetCode
-          <ArrowUpRightIcon size={14} />
+          <ArrowUpRightIcon size={16} />
         </a>
       </p>
       <ProblemText html={problem.content} />
@@ -91,7 +91,7 @@ function Examples({ problem, result }: { problem: Problem; result: RunResult | n
           const r = result?.cases[i];
           return (
             <li key={i} className="grid grid-cols-[28px_minmax(0,1fr)] border-t border-line py-[9px]">
-              <span>{r && r.ok !== null ? <Dot ok={r.ok} /> : <span className="pl-1 text-mute">{i + 1}</span>}</span>
+              <span>{r && r.ok !== null ? <Dot ok={r.ok} /> : <span className="text-mute">{i + 1}</span>}</span>
               <div className="grid min-w-0 gap-0.5 wrap-anywhere whitespace-pre-wrap">
                 <span>{describeInput(c.input, problem.signature)}</span>
                 {c.expected !== null && (

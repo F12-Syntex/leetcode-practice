@@ -49,8 +49,13 @@ export function stepSpots(branch: Branch, phone: boolean): { x: number; y: numbe
 
 export const centredOn = (x: number, y: number, k: number, view: View): Camera => ({ k, x: view.w / 2 - x * k, y: view.h / 2 - y * k });
 
-export const wholeTree = (view: View): Camera =>
-  centredOn(WORLD.w / 2, WORLD.h / 2, Math.min((view.w - 48) / WORLD.w, (view.h - 36) / WORLD.h, 1.35), view);
+/** The first topic starts where the page's text does. */
+export const wholeTree = (view: View): Camera => {
+  const x0 = Math.min(...TOPICS.map((t) => t.x)) * U;
+  const x1 = Math.max(...TOPICS.map((t) => t.x + TOPIC.w)) * U;
+  const k = Math.min((view.w - 48) / (x1 - x0), (view.h - 36) / WORLD.h, 1.35);
+  return { k, x: 16 - x0 * k, y: view.h / 2 - (WORLD.h / 2) * k };
+};
 
 export const onTopic = (i: number, view: View, k: number): Camera => centredOn((TOPICS[i].x + TOPIC.w / 2) * U, (TOPICS[i].y + TOPIC.h / 2) * U, k, view);
 

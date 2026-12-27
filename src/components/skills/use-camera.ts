@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { panned, U, zoomed, type Camera, type View } from "./map-layout";
 
-/** The strip at the bottom the dock covers, which framing leaves out. */
-const DOCK = 88;
 /** A press that moves less than this is a click. */
 const SLOP = 5;
 
-const measure = (el: HTMLElement): View => ({ w: el.clientWidth, h: el.clientHeight - DOCK });
+const measure = (el: HTMLElement): View => ({ w: el.clientWidth, h: el.clientHeight });
 
 /** Drag, wheel and pinch for the map. `frame` gives the view to show whenever the window changes size. */
 export function useCamera(frame: (view: View) => Camera) {

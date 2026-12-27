@@ -130,7 +130,7 @@ export function BackupList() {
         <ul className="mt-2 border-t border-line">
           {list.map((b) => (
             <li key={b.id} className="flex min-h-10 items-center gap-x-4 max-md:grid max-md:grid-cols-[1fr_auto] max-md:py-1.5 border-b border-line tabular-nums last:border-b-0">
-              <span className="w-[150px] shrink-0 font-medium">{dayAndTime(b.savedAt)}</span>
+              <span className="w-[176px] shrink-0 font-medium">{dayAndTime(b.savedAt)}</span>
               <span className="min-w-0 flex-1 truncate text-mute max-md:order-3 max-md:col-span-2">
                 {holds(b)}
                 <span className="max-md:hidden">. {REASONS[b.reason]}</span>

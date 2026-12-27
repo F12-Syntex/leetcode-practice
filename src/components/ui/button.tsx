@@ -10,7 +10,7 @@ const LOOKS: Record<Look, string> = {
   quiet: "text-mute hover:bg-active hover:text-fg",
 };
 const SIZES: Record<Size, string> = {
-  sm: "h-7 rounded-[7px] px-2.5",
+  sm: "h-7 rounded-full px-2.5",
   md: "h-control rounded-control px-3",
   lg: "h-[38px] rounded-control px-4",
 };
@@ -28,7 +28,7 @@ export function Button({ look, size, className, type = "button", ...props }: Com
 }
 
 export const iconButtonClass = (more?: string) =>
-  cx("grid size-8 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-35", more);
+  cx("grid size-8 shrink-0 place-items-center rounded-full text-mute transition-colors hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-35", more);
 
 /** A square button that holds one icon. `label` is what a screen reader says. */
 export function IconButton({ label, className, type = "button", ...props }: ComponentProps<"button"> & { label: string }) {
