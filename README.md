@@ -23,6 +23,32 @@ npm run dev
 
 Then open http://localhost:3000. It works without any keys: 27 problems are built in with written hints, and JavaScript runs in your browser.
 
+### Desktop app (Windows)
+
+The same app in its own window. You need Git and Node.js, then run this once:
+
+```bash
+cd desktop
+npm install
+npm run install-app
+```
+
+Every time you open it, it gets the latest `main` and builds it, then opens. That takes about two seconds when nothing has changed. If you're offline, or a new version doesn't build, the last working version opens instead.
+
+To put it on the taskbar, right-click its icon while it's open and choose **Pin to taskbar**.
+
+| | |
+|---|---|
+| Address | Always `http://127.0.0.1:47321`. Your data belongs to that address, so don't change it |
+| Your data | `profile` in `.leetcode-practice`, in your user folder |
+| Keys | Put `.env.local` in `.leetcode-practice\app` |
+| Extension folder | `.leetcode-practice\app\extension\dist` |
+| Problems | `.leetcode-practice\logs` |
+
+The desktop app has its own data. To bring over what you made in a browser, use **Save as a file** there and restore it here.
+
+Don't edit anything in `.leetcode-practice\app`: updates overwrite it. After changing `src/app/icon.svg`, run `npm run icon` in `desktop` and commit `icon.ico`. Changes in `desktop` arrive with updates too, except `bootstrap.mjs` and the Electron version, which need `npm run install-app` again.
+
 ### Connect LeetCode
 
 The app works through a browser extension and your own open LeetCode tab. The extension comes with the app, and `npm run dev` or `npm run build` puts it in `extension/dist`. Add it once to Chrome, Edge or Brave:

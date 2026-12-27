@@ -47,3 +47,6 @@ next-env.d.ts
 # your practice data
 /data/
 !.env.example
+
+# desktop app
+/desktop/node_modules

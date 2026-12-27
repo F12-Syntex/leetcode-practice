@@ -1,0 +1,16 @@
+{
+  "name": "leetcode-practice-desktop",
+  "productName": "LeetCode Practice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "bootstrap.mjs",
+  "scripts": {
+    "icon": "electron make-icon.mjs",
+    "install-app": "node install.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

@@ -26,6 +26,13 @@ Everything you make is in the browser's own database (IndexedDB, through Dexie).
 - Restoring makes a copy of the current state first, so a restore can be undone.
 - A backup can be saved as a file and restored from one. That file is the only copy that survives clearing the browser's data for this site.
 
+## Desktop app
+
+`desktop/` is an Electron window around the same server, `next start` on a fixed port.
+
+- `updater.mjs` keeps the app's own copy of the repo on the latest `main`. It moves the old build aside, builds the new one in place, and only forgets the old one once the new one answers. A failed or cut-off update is undone. The copy's path never changes, because the keys file and the extension's folder are in it.
+- `bootstrap.mjs` is what's installed. It runs the `desktop/` code from that copy, so the desktop app updates itself the same way.
+
 ## Trying code
 
 - **Run** checks the examples. JavaScript runs in the browser, in a worker that is stopped after three seconds. Other languages use LeetCode's own Run, which needs the extension.
