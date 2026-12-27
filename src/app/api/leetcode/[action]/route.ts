@@ -6,6 +6,8 @@ import { isFromThisApp } from "@/lib/server/same-origin";
 const text = (v: unknown, max = 200): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 const MAX_CODE = 100_000;
 
+const isOffset = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+
 const isCode = (v: unknown) => {
   const c = v as Record<string, unknown> | null;
   return typeof c === "object" && c !== null && text(c.slug) && text(c.questionId) && text(c.lang) && text(c.code, MAX_CODE);
@@ -19,7 +21,8 @@ const ACCEPTS: Record<Action, (args: unknown[]) => boolean> = {
   submit: ([input]) => isCode(input),
   judge: ([id]) => text(id) && /^\d+$/.test(id),
   verdict: ([id]) => text(id) && /^\d+$/.test(id),
-  submissions: ([offset]) => Number.isInteger(offset) && (offset as number) >= 0,
+  submissions: ([offset]) => isOffset(offset),
+  progress: ([offset]) => isOffset(offset),
   username: (args) => args.length === 0,
 };
 

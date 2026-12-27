@@ -26,5 +26,6 @@ export const remote: LeetCode = {
   judge: (...a) => call("judge", a),
   verdict: (...a) => call("verdict", a),
   submissions: (...a) => call("submissions", a),
+  progress: (...a) => call("progress", a),
   username: (...a) => call("username", a),
 };

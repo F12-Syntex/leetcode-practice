@@ -53,6 +53,14 @@ Going through the server, not the page, is what lets the app run in Electron or 
 
 Safety: the server only takes answers from the extension's own id, which the `key` in `extension/manifest.json` fixes. The extension only does the listed actions, and never reads the session cookie.
 
+### Sync
+
+- New submissions come first, then all older history, 20 to a page. Each page is saved as it arrives, so a sync that stops carries on from there next time.
+- Names, levels and topics come from the list behind leetcode.com/progress, a hundred problems per request. A problem saved this way is an `outline`: its text is fetched when you open it, so a sync never downloads problem texts in bulk.
+- If that list stops working, sync looks up to 10 problems at a time instead.
+
+### Limits
+
 Requests go one at a time, and only when you do something: open a problem, search, run, submit or sync. LeetCode's terms forbid automated access and let them close accounts, so nothing here should ever crawl or get around a block.
 
 ## AI help

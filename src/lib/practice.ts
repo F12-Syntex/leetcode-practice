@@ -4,11 +4,9 @@ import type { FetchedProblem, PastSubmission } from "./leetcode/client";
 import { LeetCodeError } from "./leetcode/error";
 import { acceptsAnyOrder, parseCases, parseSignature } from "./run/cases";
 import type { NewAttempt, Store } from "./store";
-import type { Attempt, Problem, RunResult } from "./types";
+import type { Attempt, Problem, RunResult, StartedProblem } from "./types";
 
-/** Most pages of history one press of Sync reads. There are 20 submissions on a page. */
-const MAX_PAGES = 10;
-/** Most missing problem descriptions one sync fetches, so an import never turns into a crawl. */
+/** Most problems one sync looks up one by one, for the few that LeetCode's progress list leaves out. */
 const MAX_PROBLEMS = 10;
 /** Most unfinished verdicts one sync asks for. */
 const MAX_VERDICTS = 10;
@@ -20,10 +18,14 @@ const HISTORY_DONE = "historyDone";
 export interface SyncResult {
   added: number;
   updated: number;
-  /** True when there is older history left. Syncing again carries on from there. */
-  more: boolean;
-  /** Attempts whose problem details are still to be fetched. */
+  /** Problems whose name and level are still to be fetched. */
   waitingForDetails: number;
+}
+
+/** How much of the LeetCode history is saved, while a first import runs. */
+export interface SyncProgress {
+  read: number;
+  total: number;
 }
 
 /** What the app can do. The screens call this and never the store or LeetCode directly. */
@@ -37,7 +39,7 @@ export class Practice {
   /** Opens a problem from the saved copy, or fetches it once. Falls back to a built-in copy. */
   async open(slug: string): Promise<Problem> {
     const saved = await this.store.problem(slug);
-    if (saved) return saved;
+    if (saved && saved.source !== "outline") return saved;
     const spare = builtIn(slug, this.now());
     if (!spare) return this.fetchProblem(slug);
 
@@ -109,17 +111,27 @@ export class Practice {
   }
 
   /**
-   * Reads the user's own submission history. New submissions first, then a stretch of older
-   * history that no sync has reached yet.
+   * Reads the user's own submission history: new submissions first, then all older history that no
+   * sync has reached yet. Each page is saved as it arrives, so an interrupted sync carries on later.
    */
-  async sync(): Promise<SyncResult> {
+  async sync(onProgress: (p: SyncProgress) => void = () => {}): Promise<SyncResult> {
     const { store } = this;
-    const result: SyncResult = { added: 0, updated: 0, more: false, waitingForDetails: 0 };
+    const result: SyncResult = { added: 0, updated: 0, waitingForDetails: 0 };
+    let started: Promise<StartedProblem[]> | undefined;
+    const startedProblems = () => (started ??= this.startedProblems());
+
+    /** The app only shows tries whose problem it knows, so the names go in along with the tries. */
     const keep = async (items: PastSubmission[]) => {
-      for (const item of items) {
-        const change = await store.importSubmission(item);
-        if (change !== "known") result[change]++;
-      }
+      const known = await store.knownProblems();
+      const isNew = items.some((i) => !known.has(i.slug));
+      const outlines = isNew ? (await startedProblems()).map((p) => this.toOutline(p)) : [];
+      await store.db.transaction("rw", store.db.attempts, store.db.problems, async () => {
+        for (const item of items) {
+          const change = await store.importSubmission(item);
+          if (change !== "known") result[change]++;
+        }
+        await store.addOutlines(outlines);
+      });
     };
 
     if ((await store.syncedCount()) > 0) {
@@ -131,17 +143,23 @@ export class Practice {
         joined = (await Promise.all(page.items.map((i) => store.isSynced(i.leetcodeId)))).some(Boolean);
         more = page.more && page.items.length > 0;
       }
-      await store.db.transaction("rw", store.db.attempts, () => keep(fresh));
+      await keep(fresh);
     }
 
     if (!(await store.setting(HISTORY_DONE))) {
-      result.more = true;
-      for (let i = 0; i < MAX_PAGES && result.more; i++) {
-        const page = await this.leetcode.submissions(await store.syncedCount());
-        await store.db.transaction("rw", store.db.attempts, () => keep(page.items));
-        result.more = page.more && page.items.length > 0;
+      const total = (await startedProblems()).reduce((sum, p) => sum + p.submissions, 0);
+      let read = await store.syncedCount();
+      onProgress({ read, total });
+      for (let more = true; more; ) {
+        const page = await this.leetcode.submissions(read);
+        await keep(page.items);
+        // Counted by page, not by what is saved: a submission made meanwhile shifts the pages, and
+        // one that repeats must not keep us in the same place.
+        read += page.items.length;
+        more = page.more && page.items.length > 0;
+        onProgress({ read, total });
       }
-      if (!result.more) await store.saveSetting(HISTORY_DONE, this.now());
+      await store.saveSetting(HISTORY_DONE, this.now());
     }
 
     // The history stops at what we already have, so a verdict that came in late needs its own request.
@@ -156,6 +174,10 @@ export class Practice {
       }
     }
 
+    // Tries saved by an earlier sync can still be without their problem.
+    if ((await store.slugsWithoutProblem()).length) {
+      await store.addOutlines((await startedProblems()).map((p) => this.toOutline(p)));
+    }
     for (const slug of (await store.slugsWithoutProblem()).slice(0, MAX_PROBLEMS)) {
       try {
         await this.fetchProblem(slug);
@@ -166,6 +188,40 @@ export class Practice {
     }
     result.waitingForDetails = (await store.slugsWithoutProblem()).length;
     return result;
+  }
+
+  /** Every problem the user has submitted to, a hundred per request. */
+  private async startedProblems(): Promise<StartedProblem[]> {
+    const all: StartedProblem[] = [];
+    try {
+      for (;;) {
+        const page = await this.leetcode.progress(all.length);
+        all.push(...page.problems);
+        if (!page.problems.length || all.length >= page.total) return all;
+      }
+    } catch (error) {
+      // Tries matter more than names. Without this list, the names are looked up one by one.
+      if (error instanceof LeetCodeError && error.kind === "changed") return all;
+      throw error;
+    }
+  }
+
+  private toOutline({ slug, number, title, difficulty, skills }: StartedProblem): Problem {
+    return {
+      slug,
+      number,
+      title,
+      difficulty,
+      skills,
+      questionId: "",
+      content: "",
+      snippets: [],
+      signature: null,
+      cases: [],
+      anyOrder: false,
+      source: "outline",
+      fetchedAt: this.now(),
+    };
   }
 
   private toProblem({ exampleTests, metaData, ...p }: FetchedProblem): Problem {

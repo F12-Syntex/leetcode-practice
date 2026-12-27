@@ -40,7 +40,7 @@ const LANGUAGES: Record<string, string> = { cpp: "C++", csharp: "C#", golang: "G
 export const languageName = (slug: string) => LANGUAGES[slug] ?? slug.charAt(0).toUpperCase() + slug.slice(1);
 
 export const dayAndTime = (t: number) =>
-  new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** The slug in a LeetCode link, or null. */
 export const slugFromLink = (text: string) => /leetcode\.(?:com|cn)\/problems\/([a-z0-9-]+)/i.exec(text)?.[1].toLowerCase() ?? null;

@@ -2,13 +2,18 @@
 
 A web app for practising LeetCode and algorithms. You pick a problem, solve it in the app, and the attempt goes to your real LeetCode account. The app keeps the history LeetCode doesn't show you: how long each problem took, how long ago you solved it, and which topics you keep getting wrong.
 
-**Status:** the MVP is built. Loading, submitting and syncing are tested against a stand-in for LeetCode, not yet with the real site.
+**Status:** the MVP is built. Loading, submitting and syncing are tested against a stand-in for LeetCode. The requests a sync makes were also tried on the real site.
 
 ## What it does
 
 - **Problems** is a sheet of everything you've started: tries, time taken, when to redo it, and your note. Type in the last row to start a new one.
+<<<<<<< Updated upstream
 - **Code** has the problem beside an editor. Run checks the examples, Submit saves the try and sends it to LeetCode. The editor has suggestions, find and replace, folding, several cursors, and marks a mistake once you leave its line.
 - **Tries** lists every attempt, failed ones too, and syncs with your LeetCode history.
+=======
+- **Code** has the problem beside an editor. Run checks the examples, Submit saves the try and sends it to LeetCode.
+- **Tries** lists every attempt, failed ones too, and syncs with LeetCode. The first sync brings in your whole history.
+>>>>>>> Stashed changes
 - **Skills** is a road map of 13 topics in order, with how you're doing in each.
 - **AI help** opens under the line it's about: hints, a line explained, how fast your code is, a review, and the line that made a submission fail.
 

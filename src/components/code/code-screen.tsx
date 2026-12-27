@@ -26,7 +26,7 @@ export function CodeScreen({ slug }: { slug: string }) {
     };
   }, [slug, again]);
 
-  if (problem) return <Loaded problem={problem} />;
+  if (problem && problem.source !== "outline") return <Loaded problem={problem} />;
   return (
     <Screen bar={<div className="min-w-0 flex-1">{error && <BarTitle>Problem not loaded</BarTitle>}</div>}>
       {error ? (

@@ -10,6 +10,8 @@ import { NOW } from "./helpers";
 class FakeLeetCode {
   history: Record<string, unknown>[] = [];
   requests: { path: string; init: RequestInit }[] = [];
+  /** Whether leetcode.com/progress answers. */
+  progress = true;
   override: ((path: string) => Response | Error | undefined) | null = null;
   verdict: Record<string, unknown> = { state: "SUCCESS", status_msg: "Accepted", total_correct: 5, total_testcases: 5 };
 
@@ -20,7 +22,8 @@ class FakeLeetCode {
     if (forced instanceof Error) throw forced;
     if (forced) return forced;
     if (path === "/graphql/") {
-      const { titleSlug } = JSON.parse(String(init.body)).variables;
+      const { titleSlug, filters } = JSON.parse(String(init.body)).variables;
+      if (filters) return Response.json(this.progress ? { data: { userProgressQuestionList: this.started(filters) } } : { errors: [{}] });
       return Response.json({ data: { question: { questionId: "907", questionFrontendId: "875", title: titleSlug,
         titleSlug, content: "<p>Hi</p>", difficulty: "Medium", topicTags: [{ name: "Binary Search", slug: "binary-search" }],
         codeSnippets: [], exampleTestcases: "" } } });
@@ -33,6 +36,15 @@ class FakeLeetCode {
     }
     return new Response("", { status: 404 });
   }) as typeof fetch;
+
+  private started({ skip, limit }: { skip: number; limit: number }) {
+    const problems = [...Map.groupBy(this.history, (s) => String(s.title_slug))];
+    return {
+      totalNum: problems.length,
+      questions: problems.slice(skip, skip + limit).map(([titleSlug, own]) => ({ frontendId: "875", title: titleSlug, titleSlug,
+        difficulty: "MEDIUM", numSubmitted: own.length, topicTags: [{ name: "Binary Search", slug: "binary-search" }] })),
+    };
+  }
 
   add(id: number, over: Record<string, unknown> = {}) {
     this.history.unshift({ id, title_slug: "koko", lang: "python3", code: `code ${id}`, timestamp: NOW / 1000 - 1e6 + id,
@@ -95,17 +107,55 @@ describe("sync", () => {
   const ids = async () => (await store.attempts()).map((a) => Number(a.leetcodeId)).sort((a, b) => a - b);
   const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
-  it("brings in long history over several syncs without gaps or repeats", async () => {
-    for (const id of upTo(450)) remote.add(id);
-    expect(await practice.sync()).toMatchObject({ added: 200, more: true });
-    for (let id = 451; id <= 480; id++) remote.add(id);
-    expect(await practice.sync()).toMatchObject({ added: 230, more: true });
-    expect(await practice.sync()).toMatchObject({ added: 50, more: false });
-    expect(await ids()).toEqual(upTo(480));
-    const before = remote.requests.length;
-    expect(await practice.sync()).toMatchObject({ added: 0, more: false });
-    expect(remote.requests.length - before).toBe(1);
+  it("brings in the whole history and every problem in one sync", async () => {
+    for (const id of upTo(450)) remote.add(id, { title_slug: `p${id % 135}` });
+    const seen: string[] = [];
+    expect(await practice.sync((p) => seen.push(`${p.read}/${p.total}`))).toMatchObject({ added: 450, waitingForDetails: 0 });
+    expect(await ids()).toEqual(upTo(450));
+    expect(await store.knownProblems()).toHaveProperty("size", 135);
+    expect([seen[0], seen[1], seen.at(-1)]).toEqual(["0/450", "20/450", "450/450"]);
+    // 23 pages of submissions and 2 of problems.
+    expect(remote.requests).toHaveLength(25);
+
+    expect(await practice.sync()).toMatchObject({ added: 0 });
+    expect(remote.requests).toHaveLength(26);
   }, 30_000);
+
+  it("finishes a history that an older version read in part", async () => {
+    for (const id of upTo(100)) remote.add(id, { title_slug: `p${id}` });
+    let pages = 0;
+    remote.override = (p) => (p === "/api/submissions/" && ++pages === 3 ? new Error("offline") : undefined);
+    await expect(practice.sync()).rejects.toThrow(/reach LeetCode/);
+    expect(await ids()).toHaveLength(40);
+    remote.override = null;
+    await store.db.problems.clear();
+    expect(await practice.sync()).toMatchObject({ added: 60, waitingForDetails: 0 });
+    expect(await ids()).toEqual(upTo(100));
+    expect(await store.knownProblems()).toHaveProperty("size", 100);
+  }, 30_000);
+
+  it("misses nothing when submissions are made while it reads", async () => {
+    for (const id of upTo(100)) remote.add(id);
+    let pages = 0;
+    remote.override = (p) => {
+      if (p === "/api/submissions/" && ++pages === 3) for (let id = 101; id <= 125; id++) remote.add(id);
+      return undefined;
+    };
+    await practice.sync();
+    await practice.sync();
+    expect(await ids()).toEqual(upTo(125));
+  });
+
+  it("gets the text of a synced problem when it is opened", async () => {
+    remote.add(1);
+    await practice.sync();
+    expect(await store.problem("koko")).toMatchObject({ source: "outline", difficulty: "Medium", content: "" });
+    expect(await practice.open("koko")).toMatchObject({ source: "leetcode", questionId: "907", content: "<p>Hi</p>" });
+    remote.add(2);
+    remote.add(3, { title_slug: "other" });
+    await practice.sync();
+    expect(await store.problem("koko")).toMatchObject({ source: "leetcode" });
+  });
 
   it("leaves no gap when a sync is interrupted", async () => {
     for (const id of upTo(30)) remote.add(id);
@@ -148,13 +198,15 @@ describe("sync", () => {
     expect(await ids()).toEqual([1, 2, 42]);
   });
 
-  it("fetches only a few missing problems at a time", async () => {
+  it("fetches only a few missing problems at a time when the progress page doesn't answer", async () => {
+    remote.progress = false;
     for (const id of upTo(15)) remote.add(id, { title_slug: `p${id}` });
     expect((await practice.sync()).waitingForDetails).toBe(5);
     expect((await practice.sync()).waitingForDetails).toBe(0);
   });
 
   it("doesn't get stuck on premium problems", async () => {
+    remote.progress = false;
     remote.add(1);
     remote.override = (p) =>
       p === "/graphql/" ? Response.json({ data: { question: { content: null, isPaidOnly: true } } }) : undefined;

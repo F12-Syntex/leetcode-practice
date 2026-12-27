@@ -51,8 +51,19 @@ export interface Problem {
   cases: Case[];
   /** The answers can come in any order. */
   anyOrder: boolean;
-  source: "leetcode" | "builtin";
+  /** An outline has only the name, level and topics. The text is fetched when the problem is opened. */
+  source: "leetcode" | "builtin" | "outline";
   fetchedAt: number;
+}
+
+/** A problem from LeetCode's progress page: one the user has submitted to at least once. */
+export interface StartedProblem {
+  slug: string;
+  number: string;
+  title: string;
+  difficulty: Difficulty;
+  skills: Skill[];
+  submissions: number;
 }
 
 export interface ProblemSummary {

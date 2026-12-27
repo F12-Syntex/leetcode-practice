@@ -35,10 +35,23 @@ export class Store {
     });
   }
 
+  async knownProblems(): Promise<Set<string>> {
+    return new Set(await this.db.problems.toCollection().primaryKeys());
+  }
+
+  /** Adds the problems that have attempts and aren't saved yet. A saved copy is never replaced. */
+  async addOutlines(outlines: Problem[]) {
+    await this.db.transaction("rw", this.db.attempts, this.db.problems, async () => {
+      const known = await this.knownProblems();
+      const tried = new Set(await this.db.attempts.orderBy("slug").uniqueKeys());
+      await this.db.problems.bulkAdd(outlines.filter((p) => tried.has(p.slug) && !known.has(p.slug)));
+    });
+  }
+
   /** Problems with attempts whose details have not been fetched yet, newest attempt first. */
   async slugsWithoutProblem(): Promise<string[]> {
     const known = new Set([
-      ...(await this.db.problems.toCollection().primaryKeys()),
+      ...(await this.knownProblems()),
       ...(await this.db.unavailable.toCollection().primaryKeys()),
     ]);
     const slugs = (await this.db.attempts.orderBy("submittedAt").reverse().toArray()).map((a) => a.slug);

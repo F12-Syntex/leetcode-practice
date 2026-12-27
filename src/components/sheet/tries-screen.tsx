@@ -1,16 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { practice, useApp } from "@/components/shell/app-state";
+import { useMemo } from "react";
+import { useApp } from "@/components/shell/app-state";
 import { BarTitle, Message, Screen } from "@/components/shell/screen";
 import { Button, buttonClass } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { ArrowsClockwiseIcon } from "@/components/ui/icons";
 import { Tip } from "@/components/ui/tip";
 import { ago, count, dayAndTime, languageName, minutes } from "@/lib/format";
-import { LeetCodeError } from "@/lib/leetcode/error";
-import type { SyncResult } from "@/lib/practice";
 import type { Attempt } from "@/lib/types";
 import { Cell, RowNumber, Sheet, SkeletonRows, type Column } from "./sheet";
 
@@ -26,9 +24,7 @@ const COLUMNS: Column<Key>[] = [
 
 /** Every try, newest first. */
 export function TriesScreen() {
-  const { library, status, show } = useApp();
-  const [syncing, setSyncing] = useState(false);
-  const [message, setMessage] = useState({ text: "", bad: false });
+  const { library, status, show, sync } = useApp();
 
   const tries = useMemo(
     () =>
@@ -38,17 +34,7 @@ export function TriesScreen() {
     [library],
   );
 
-  const sync = async () => {
-    setSyncing(true);
-    setMessage({ text: "", bad: false });
-    try {
-      setMessage({ text: describe(await practice.sync()), bad: false });
-    } catch (error) {
-      setMessage({ text: error instanceof LeetCodeError ? error.message : "Syncing failed. Try again.", bad: true });
-    } finally {
-      setSyncing(false);
-    }
-  };
+  const { running, message, start } = sync;
 
   return (
     <Screen
@@ -60,9 +46,9 @@ export function TriesScreen() {
           </p>
           {status &&
             (status.leetcode === "ready" ? (
-              <Button onClick={sync} disabled={syncing}>
-                <ArrowsClockwiseIcon size={16} className={syncing ? "animate-spin" : ""} />
-                {syncing ? "Syncing" : "Sync"}
+              <Button onClick={start} disabled={running}>
+                <ArrowsClockwiseIcon size={16} className={running ? "animate-spin" : ""} />
+                {running ? "Syncing" : "Sync"}
                 <span className="-ml-[3px] max-md:hidden">with LeetCode</span>
               </Button>
             ) : (
@@ -124,10 +110,4 @@ export function resultOf(a: Attempt): string {
   if (a.status === "unchecked") return "Not checked";
   const tests = a.passed !== null && a.total ? `, ${a.passed} of ${a.total}` : "";
   return a.status === "failed" ? `${a.verdict}${tests}` : a.verdict;
-}
-
-function describe({ added, updated, more, waitingForDetails }: SyncResult): string {
-  const news = added || updated ? [added && `${added} new`, updated && `${updated} updated`].filter(Boolean).join(", ") : "Up to date";
-  const rest = more ? "There is older history left. Sync again to go on." : waitingForDetails ? `${count(waitingForDetails, "problem")} still to load. Sync again to go on.` : "";
-  return rest ? `${news}. ${rest}` : news;
 }

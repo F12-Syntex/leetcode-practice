@@ -11,6 +11,7 @@ import { buildLibrary, type Library } from "@/lib/library";
 import { Practice } from "@/lib/practice";
 import { Store } from "@/lib/store";
 import { useAutoBackup } from "./use-auto-backup";
+import { useLeetCodeSync, type SyncState } from "./use-leetcode-sync";
 
 const db = new PracticeDb();
 export const store = new Store(db);
@@ -30,6 +31,8 @@ interface AppState {
   /** Set when the browser won't let us store anything. */
   broken: string;
   backupProblem: string;
+  /** Lives here because a first sync takes minutes, and you can leave the screen while it runs. */
+  sync: SyncState;
   window: OpenWindow;
   show: (w: OpenWindow) => void;
   /** Opens a problem, adding it to the list if it is new. */
@@ -62,6 +65,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [tick, setTick] = useState(0);
   const backupProblem = useAutoBackup(backups);
+  const sync = useLeetCodeSync(practice);
 
   // Redo dates change at midnight, so a tab left open has to count again.
   useEffect(() => {
@@ -108,6 +112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       broken: read?.broken ?? "",
       status,
       backupProblem,
+      sync,
       window: open,
       show,
       open: (slug) => {
@@ -115,7 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         router.push(`/problems/${slug}`);
       },
     }),
-    [read, status, backupProblem, open, router],
+    [read, status, backupProblem, sync, open, router],
   );
 
   return <Context value={state}>{children}</Context>;

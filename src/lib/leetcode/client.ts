@@ -1,4 +1,4 @@
-import type { Difficulty, ProblemSummary, Skill, Snippet } from "../types";
+import type { Difficulty, ProblemSummary, Skill, Snippet, StartedProblem } from "../types";
 import { LeetCodeError } from "./error";
 
 const BASE = "https://leetcode.com";
@@ -80,6 +80,13 @@ const SEARCH = `query ($categorySlug: String, $limit: Int, $skip: Int, $filters:
   }
 }`;
 
+const PROGRESS = `query ($filters: UserProgressQuestionListInput) {
+  userProgressQuestionList(filters: $filters) {
+    totalNum
+    questions { frontendId title titleSlug difficulty numSubmitted topicTags { name slug } }
+  }
+}`;
+
 const WHO = `query { userStatus { username isSignedIn } }`;
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -89,7 +96,9 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []
 const skills = (v: unknown): Skill[] => list(v).map((t) => ({ slug: text(t.slug), name: text(t.name) }));
 
 function difficulty(v: unknown): Difficulty {
-  if (v === "Easy" || v === "Medium" || v === "Hard") return v;
+  // The progress page has it in capitals.
+  const level = text(v).charAt(0) + text(v).slice(1).toLowerCase();
+  if (level === "Easy" || level === "Medium" || level === "Hard") return level;
   throw new LeetCodeError("changed");
 }
 
@@ -225,6 +234,24 @@ export class LeetCodeClient {
         memory: text(s.memory),
       })),
       more: page.has_next === true,
+    };
+  }
+
+  /** Up to 100 of the problems the user has submitted to, as listed on leetcode.com/progress. */
+  async progress(offset: number): Promise<{ total: number; problems: StartedProblem[] }> {
+    const data = await this.graphql(PROGRESS, { filters: { skip: offset, limit: 100 } });
+    const page = data.userProgressQuestionList as Json | null;
+    if (!page) throw new LeetCodeError("changed");
+    return {
+      total: count(page.totalNum) ?? 0,
+      problems: list(page.questions).map((q) => ({
+        slug: text(q.titleSlug),
+        number: text(q.frontendId),
+        title: text(q.title),
+        difficulty: difficulty(q.difficulty),
+        skills: skills(q.topicTags),
+        submissions: count(q.numSubmitted) ?? 0,
+      })),
     };
   }
 
