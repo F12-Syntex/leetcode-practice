@@ -11,11 +11,13 @@ import {
   rectangularSelection, WidgetType, type DecorationSet,
 } from "@codemirror/view";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
-import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { look } from "./editor-theme";
 import { countFound, FindBar, type Found } from "./find-bar";
+import { countGutter, dressed, dressField, type Dress } from "./editor-dress";
 import { canTidy, isParsed, languageSupport } from "./languages";
+import { Margin, type Card } from "./margin";
 import { mistakes } from "./mistake";
 
 export interface EditorHandle {
@@ -54,8 +56,10 @@ interface EditorProps {
   /** Where `children` go, between the lines of code. */
   note: NotePlace | null;
   children: ReactNode;
+  /** What the lines themselves show, for the AI help. */
+  dress: Dress | null;
+  cards: Card[];
   onChange: (code: string) => void;
-  onLine: (line: number) => void;
   onRun: () => void;
   onSubmit: () => void;
 }
@@ -100,6 +104,39 @@ const noteField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+const placeCards = StateEffect.define<{ line: number; host: HTMLElement }[]>();
+
+/** Cards above their lines, for when there is no room beside them. */
+const cardField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    marks = marks.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(placeCards)) continue;
+      const { doc } = tr.state;
+      marks = Decoration.set(e.value.map(({ line, host }) => Decoration.widget({ widget: new NoteWidget(host), block: true, side: -1 }).range(doc.line(Math.max(1, Math.min(line, doc.lines))).from)), true);
+    }
+    return marks;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+/** The narrowest a card can be, and the room that is nice to have between it and the code. */
+const CARD = 290;
+const [NEAR, ROOM, FAR] = [24, 76, 100];
+
+/** How far from the left the cards can start without covering any code. Null when they have to go above their lines. */
+function besideCode(v: EditorView, code: number, width: number): number | null {
+  const longest = v.state.doc.toString().split("\n").reduce((n, l) => Math.max(n, l.length), 0) * v.defaultCharacterWidth;
+  const start = Math.max(code + longest, Math.min(width * 0.64, 660) - NEAR);
+  if (width - start - NEAR < CARD) return null;
+  // Values are written after the lines, so there is more room between when it can be spared.
+  const near = Math.min(start + ROOM, width - CARD - 12);
+  return Math.round(Math.min(start + FAR, Math.max(width - CARD - 60, near), Math.max(660, near)));
+}
+
+const newHost = (name: string) => Object.assign(document.createElement("div"), { className: name });
+
 const CHEVRON = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
 
 const folding = foldGutter({
@@ -137,7 +174,7 @@ const unfoldAt = (state: EditorState, line: number | "end") => {
   return open;
 };
 
-export function Editor({ ref, initial, lang, prefs, note, children, onChange, onLine, onRun, onSubmit }: EditorProps) {
+export function Editor({ ref, initial, lang, prefs, note, children, dress, cards, onChange, onRun, onSubmit }: EditorProps) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const text = useRef(initial);
@@ -147,14 +184,16 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
   /** Find is drawn by React too, inside CodeMirror's own panel. Null while it is closed. */
   const [find, setFind] = useState<{ view: EditorView; host: HTMLElement; found: Found } | null>(null);
   /** The note is drawn in here by React, and CodeMirror puts this between its lines. */
-  const [host] = useState(() => {
-    const el = document.createElement("div");
-    el.className = "cm-note";
-    return el;
-  });
-  const events = useRef({ onChange, onLine, onRun, onSubmit });
+  const [host] = useState(() => newHost("cm-note"));
+  const [margin] = useState(() => newHost("cm-margin"));
+  const [beside, setBeside] = useState<number | null>(null);
+  const wide = beside !== null;
+  const placeMargin = useRef(() => {});
+  const fitRef = useRef(() => {});
+  const counting = useRef(new Compartment());
+  const events = useRef({ onChange, onRun, onSubmit });
   useEffect(() => {
-    events.current = { onChange, onLine, onRun, onSubmit };
+    events.current = { onChange, onRun, onSubmit };
   });
 
   useEffect(() => {
@@ -167,10 +206,10 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
       state: EditorState.create({
         doc: text.current,
         extensions: [
-          lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
+          counting.current.of([]), lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true }),
-          guides, look, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
+          guides, look, dressField, cardField, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
           search({
             top: true,
             createPanel: (view) => {
@@ -197,26 +236,41 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
               text.current = u.state.doc.toString();
               events.current.onChange(text.current);
             }
-            if (u.docChanged || u.selectionSet) events.current.onLine(u.state.doc.lineAt(u.state.selection.main.head).number);
+            if (u.geometryChanged || u.docChanged) {
+              fitRef.current();
+              placeMargin.current();
+            }
           }),
         ],
       }),
     });
     view.current = v;
+    v.scrollDOM.append(margin);
     // The numbers are placed by measuring the code. The editor only measures its lines again when its own height or
     // theme changes, so when a font, a style or a note changes them later, swapping in an empty theme makes it look.
     const measure = () => v.dispatch({ effects: measured.current.reconfigure(EditorView.theme({})) });
     const resized = new ResizeObserver(measure);
     resized.observe(host);
     resized.observe(v.contentDOM.firstElementChild!);
+    const fit = () => {
+      const code = v.scrollDOM.querySelector<HTMLElement>(".cm-gutters")?.offsetWidth ?? 0;
+      // The columns left of the code get wider with the counts, and notes start after them.
+      box.current?.style.setProperty("--gutters", `${code}px`);
+      setBeside(besideCode(v, code, box.current?.clientWidth ?? 0));
+    };
+    fitRef.current = fit;
+    const sized = new ResizeObserver(fit);
+    sized.observe(box.current!);
+    sized.observe(v.scrollDOM.querySelector(".cm-gutters")!);
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
       resized.disconnect();
+      sized.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);
       v.destroy();
       view.current = null;
     };
-  }, [host]);
+  }, [host, margin]);
 
   useEffect(() => {
     let live = true;
@@ -229,6 +283,20 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
 
   useEffect(() => view.current?.dispatch({ effects: wrapping.current.reconfigure(prefs.wrap ? EditorView.lineWrapping : []) }), [prefs.wrap]);
   useEffect(() => view.current?.requestMeasure(), [prefs.size]);
+
+  useEffect(() => view.current?.dispatch({ effects: dressed(dress) }), [dress]);
+  const counts = dress?.counts ?? null;
+  useEffect(() => view.current?.dispatch({ effects: counting.current.reconfigure(countGutter(counts)) }), [counts]);
+
+  const inline = wide ? "" : cards.map((c) => `${c.key}:${c.line}`).join();
+  const hosts = useMemo(() => (inline ? inline.split(",").map((c) => ({ line: Number(c.slice(c.lastIndexOf(":") + 1)), host: newHost("cm-note") })) : []), [inline]);
+  useEffect(() => {
+    const v = view.current;
+    v?.dispatch({ effects: placeCards.of(hosts) });
+    const resized = new ResizeObserver(() => v?.dispatch({ effects: measured.current.reconfigure(EditorView.theme({})) }));
+    hosts.forEach((h) => resized.observe(h.host));
+    return () => resized.disconnect();
+  }, [hosts]);
 
   const line = note?.line;
   const bad = note?.bad ?? false;
@@ -260,9 +328,10 @@ export function Editor({ ref, initial, lang, prefs, note, children, onChange, on
 
   return (
     <>
-      <div ref={box} style={{ "--code-size": `${prefs.size}px` } as CSSProperties} className="h-full min-h-0 overflow-hidden" />
+      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "100cqw" } as CSSProperties} className="h-full min-h-0 overflow-hidden" />
       {find && createPortal(<FindBar view={find.view} found={find.found} />, find.host)}
       {note && createPortal(children, host)}
+      {wide ? <Margin view={view} host={margin} cards={cards} placeRef={placeMargin} /> : cards.map((c, i) => hosts[i] && createPortal(c.node, hosts[i].host, c.key))}
     </>
   );
 }

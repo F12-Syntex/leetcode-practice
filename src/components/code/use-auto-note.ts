@@ -26,7 +26,7 @@ export function useAutoNote(slug: string) {
       say({ state: "writing" });
       try {
         const about = failedTries(await store.attempts(slug));
-        const text = (await askAi({ ...context, kind: "note", line: 1, about }, () => {}, new AbortController().signal)).trim();
+        const text = (await askAi({ ...context, kind: "note", about, redo: "" }, () => {}, new AbortController().signal)).trim();
         if (turn !== latest.current) return;
         const before = await store.saveWrittenNote(slug, text, Date.now());
         say(before === null ? { state: "kept" } : { state: "done", before });

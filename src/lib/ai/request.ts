@@ -1,22 +1,15 @@
 import { AUTO, isModelId } from "./models";
-import { HELP_KINDS, type CodeContext, type HelpKind, type HelpRequest } from "./help";
+import { HELP_KINDS, type HelpKind, type HelpRequest } from "./help";
 
 const MAX = 100_000;
-const FIELDS = ["title", "difficulty", "topic", "text", "lang", "code", "verdict"] as const;
-
-export function parseContext(value: unknown): CodeContext | null {
-  if (typeof value !== "object" || value === null) return null;
-  const v = value as Record<string, unknown>;
-  if (!FIELDS.every((k) => typeof v[k] === "string" && v[k].length <= MAX)) return null;
-  return Object.fromEntries(FIELDS.map((k) => [k, v[k]])) as unknown as CodeContext;
-}
+const FIELDS = ["title", "difficulty", "topic", "text", "lang", "code", "verdict", "about", "redo"] as const;
 
 export function parseHelp(value: unknown): HelpRequest | null {
-  const context = parseContext(value);
-  const { kind, line, about } = (value ?? {}) as Record<string, unknown>;
-  if (!context || !HELP_KINDS.includes(kind as HelpKind) || !Number.isInteger(line)) return null;
-  if (typeof about !== "string" || about.length > MAX) return null;
-  return { ...context, kind: kind as HelpKind, line: line as number, about };
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (!HELP_KINDS.includes(v.kind as HelpKind)) return null;
+  if (!FIELDS.every((k) => typeof v[k] === "string" && v[k].length <= MAX)) return null;
+  return { ...Object.fromEntries(FIELDS.map((k) => [k, v[k]])), kind: v.kind } as unknown as HelpRequest;
 }
 
 export const parseModel = (value: unknown): string => {

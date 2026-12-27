@@ -9,7 +9,7 @@ What the app is, how it's put together and why. The design is the prototype agre
 | Problems | `/` | A sheet of every problem you've started. Sort, search, filter by topic, hide columns, edit notes, start a new one in the last row |
 | Tries | `/tries` | Every try, newest first, and the button that syncs with LeetCode |
 | Skills | `/skills` | 13 topics in learning order on a map you can drag and zoom. Pressing one opens its problems in place |
-| Code | `/problems/[slug]` | The problem, note or past tries beside the editor. Help opens under the line it's about |
+| Code | `/problems/[slug]` | The problem, note or past tries beside the editor, with the AI's steps next to the lines they're about. The walkthrough takes the problem's place while it's open |
 
 New problem is the only window, and it never changes size. Settings is a page, drawn as a map of what the app talks to: a line is dashed until that place is connected.
 
@@ -65,7 +65,26 @@ Requests go one at a time, and only when you do something: open a problem, searc
 
 ## AI help
 
-The model picked in Settings is asked, through OpenRouter, when you press a help button, and after a submission that failed. An answer opens under the line it's about, and a fix is only shown when you ask for it. Longer answers come as steps, shown one at a time (`src/lib/ai/steps.ts`), and any step can be said again in simpler words. Each hint goes a little further than the last. A failed try can be walked through line by line before the fix is shown.
+The model picked in Settings is asked through OpenRouter. It answers in JSON, and `src/lib/teach/answers.ts` checks every answer before anything is shown.
+
+- **Problem in pictures** makes a small puzzle from the problem, and explains the words in it.
+- **Walk me through it** is a lesson for this problem. Each part asks a question, says why, then has you write that part. It never writes the code into your editor.
+- **Steps** are what each stretch of your code does, next to those lines. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. If a step is wrong, it asks a question first and tells you only if you want.
+- **How fast it is** counts how often each line runs as the input grows.
+
+Lessons and readings are kept in the `taught` table, so the same thing is never asked twice. They aren't in backups, because they can be made again.
+
+### Pictures
+
+Nothing is drawn for one problem in particular. The AI picks from 13 kinds of drawing (`src/lib/teach/picture.ts`), from a row of boxes to a tree, a graph or a free sketch, and fills them in. A value that starts with `=` is an expression, such as `=s.slice(left, right + 1)`, worked out from what the code really held at that moment. `expression.ts` reads those itself and never runs them as code.
+
+### Knowing what the code does
+
+`src/lib/run/` adds a note-taker to JavaScript code and runs it in the worker, without network access. That gives what every variable held after each line.
+
+- A lesson's own code has to pass the examples before you see the lesson. If it doesn't, the AI is asked once more, with the reason.
+- A part counts as done when your code holds the same values, in the same order, as the lesson's code for that part. The names don't matter. Passing every example finishes all parts.
+- Other languages can't be watched like this, so the AI reads the code when you press Check it.
 
 Solving a problem writes its note, unless that's turned off. `src/lib/auto-note.ts` decides where the text goes: it replaces only what it wrote itself, and leaves it alone once you've changed it.
 

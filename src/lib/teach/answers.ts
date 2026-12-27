@@ -1,0 +1,145 @@
+import { readPicture, type PicturePlan } from "./picture";
+
+/** Why an answer can't be used, in words the model can act on. */
+export class Unusable extends Error {}
+
+export interface Play {
+  /** Bits of the problem text that open a picture. */
+  phrases: { text: string; say: string; picture: PicturePlan }[];
+  puzzle: { ask: string; picture: PicturePlan; answers: string[][]; why: string; nudge: string } | null;
+}
+
+export interface Part {
+  name: string;
+  ask: string;
+  picture: PicturePlan;
+  /** When to show the picture, as an expression. Empty for the first moment it can be drawn. */
+  when: string;
+  /** Exactly one has nothing wrong with it. */
+  options: { text: string; wrong: string }[];
+  why: string;
+  write: string;
+  hint: string;
+  shape: string;
+  /** The whole solution as it stands after this part. */
+  code: string;
+  watch: string[];
+}
+export interface Lesson {
+  idea: string;
+  time: string;
+  space: string;
+  parts: Part[];
+  /** The finished solution in JavaScript, which the pictures come from. */
+  run: string;
+  /** What it runs on for the pictures. */
+  input: string;
+}
+
+export interface Reading {
+  says: string;
+  steps: { from: number; to: number; name: string; does: string; picture: PicturePlan }[];
+  wrong: { line: number; ask: string; when: string; tell: string } | null;
+}
+
+export interface Speed {
+  time: string;
+  space: string;
+  why: string;
+  fastest: boolean;
+  says: string;
+  others: { name: string; time: string; space: string; say: string }[];
+  /** Makes an input of size n. JavaScript, only run in the worker. */
+  grow: string;
+}
+
+export interface Verdict {
+  done: number;
+  say: string;
+}
+
+type Raw = Record<string, unknown>;
+const object = (v: unknown): Raw => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Raw) : {});
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(object) : []);
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+/** Code keeps its indents, and loses the fence some models put round it. */
+const code = (v: unknown) => (typeof v === "string" ? v.replace(/^\s*```\w*\n|\n?```\s*$/g, "").trimEnd() : "");
+
+/** Models wrap JSON in words or a code block now and then. */
+function json(answer: string): Raw {
+  try {
+    return object(JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1)));
+  } catch (error) {
+    throw new Unusable(`It wasn't valid JSON (${error instanceof Error ? error.message : error}).`);
+  }
+}
+const need = (ok: unknown, problem: string) => {
+  if (!ok) throw new Unusable(problem);
+};
+
+const id = (at: unknown): string => (Array.isArray(at) ? at.join() : String(at).replace(/[\s()[\]]/g, ""));
+
+export function readPlay(answer: string): Play {
+  const raw = json(answer);
+  const phrases = list(raw.phrases)
+    .map((p) => ({ text: text(p.text), say: text(p.say), picture: readPicture(p.picture) }))
+    .filter((p) => p.text && p.say);
+  const t = object(raw.try);
+  const answers = (Array.isArray(t.answers) ? t.answers : []).map((a) => (Array.isArray(a) ? a : [a]).map(id)).filter((a) => a.length);
+  const puzzle = { ask: text(t.ask), picture: readPicture(t.picture), answers, why: text(t.why), nudge: text(t.nudge) };
+  const works = puzzle.ask && puzzle.picture.length && answers.length;
+  need(phrases.length || works, "It had no phrases and no puzzle.");
+  return { phrases, puzzle: works ? puzzle : null };
+}
+
+export function readLesson(answer: string): Lesson {
+  const raw = json(answer);
+  const parts = list(raw.parts).map((p, i): Part => {
+    const options = list(p.options).map((o) => ({ text: text(o.text), wrong: text(o.wrong) })).filter((o) => o.text);
+    const part = {
+      name: text(p.name), ask: text(p.ask), picture: readPicture(p.picture), when: text(p.when).replace(/^=\s*/, ""), options,
+      why: text(p.why), write: text(p.write), hint: text(p.hint), shape: code(p.shape), code: code(p.code),
+      watch: Array.isArray(p.watch) ? p.watch.filter((w): w is string => typeof w === "string").map((w) => w.replace(/^this\./, "")) : [],
+    };
+    need(part.name && part.ask && part.write && part.code, `Part ${i + 1} is missing its name, ask, write or code.`);
+    need(options.length > 1 && options.filter((o) => !o.wrong).length === 1, `Part ${i + 1} needs exactly one option with an empty "wrong".`);
+    return part;
+  });
+  need(parts.length > 1, "It needs at least two parts.");
+  return { idea: text(raw.idea), time: text(raw.time), space: text(raw.space), parts, run: code(raw.run), input: text(raw.input) };
+}
+
+export function readReading(answer: string, lines: number): Reading {
+  const raw = json(answer);
+  const inside = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= lines;
+  let last = 0;
+  const steps = list(raw.steps)
+    .filter((s) => inside(s.from) && inside(s.to) && s.from <= s.to && text(s.does))
+    .sort((a, b) => (a.from as number) - (b.from as number))
+    .flatMap((s) => {
+      const from = Math.max(s.from as number, last + 1);
+      if (from > (s.to as number)) return [];
+      last = s.to as number;
+      return [{ from, to: last, name: text(s.name) || `Line ${from}`, does: text(s.does), picture: readPicture(s.picture) }];
+    });
+  need(steps.length, `No step named lines from 1 to ${lines}.`);
+  const w = object(raw.wrong);
+  const wrong = inside(w.line) && text(w.ask) ? { line: w.line, ask: text(w.ask), when: text(w.when).replace(/^=\s*/, ""), tell: text(w.tell) } : null;
+  return { says: text(raw.says), steps, wrong };
+}
+
+export function readSpeed(answer: string): Speed {
+  const raw = json(answer);
+  const speed = {
+    time: text(raw.time), space: text(raw.space), why: text(raw.why), fastest: raw.fastest === true, says: text(raw.says), grow: code(raw.grow),
+    others: list(raw.others).map((o) => ({ name: text(o.name), time: text(o.time), space: text(o.space), say: text(o.say) })).filter((o) => o.name && o.time).slice(0, 2),
+  };
+  need(speed.time && speed.why, `"time" or "why" was missing.`);
+  return speed;
+}
+
+export function readVerdict(answer: string, parts: number): Verdict {
+  const raw = json(answer);
+  need(Number.isInteger(raw.done), `"done" has to be a whole number.`);
+  return { done: Math.max(0, Math.min(parts, raw.done as number)), say: text(raw.say) };
+}

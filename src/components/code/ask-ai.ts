@@ -1,16 +1,13 @@
 import { SETTINGS, store } from "@/components/shell/app-state";
-import type { Bug, CodeContext, HelpRequest } from "@/lib/ai/help";
+import type { HelpRequest } from "@/lib/ai/help";
+import { Unusable } from "@/lib/teach/answers";
 
 const FAILED = "Couldn't reach the app's own server. Is it still running?";
 
-const post = async (path: string, body: object, signal: AbortSignal) => {
-  const model = await store.setting<string>(SETTINGS.model);
-  return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, model }), signal });
-};
-
 /** Asks for help and calls `onText` with everything so far, each time more arrives. Throws a readable message. */
 export async function askAi(request: HelpRequest, onText: (text: string) => void, signal: AbortSignal): Promise<string> {
-  const reply = await post("/api/coach", request, signal).catch((e) => {
+  const model = await store.setting<string>(SETTINGS.model);
+  const reply = await fetch("/api/coach", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...request, model }), signal }).catch((e) => {
     throw signal.aborted ? e : new Error(FAILED);
   });
   if (!reply.ok || !reply.body) throw new Error((await reply.json().catch(() => null))?.error ?? FAILED);
@@ -33,11 +30,26 @@ export async function askAi(request: HelpRequest, onText: (text: string) => void
   }
 }
 
-export async function askForBug(context: CodeContext, signal: AbortSignal): Promise<Bug> {
-  const reply = await post("/api/coach/bug", context, signal).catch((e) => {
-    throw signal.aborted ? e : new Error(FAILED);
-  });
-  const body = await reply.json().catch(() => null);
-  if (!reply.ok || !body || body.error) throw new Error(body?.error ?? FAILED);
-  return body;
+/**
+ * Asks for an answer that has to fit a form. `read` turns the text into it, or throws Unusable, and then the
+ * model gets one more go with what was wrong.
+ */
+export async function askFor<T>(
+  request: Omit<HelpRequest, "redo">,
+  read: (text: string) => T | Promise<T>,
+  { signal, onText = () => {} }: { signal: AbortSignal; onText?: (text: string) => void },
+): Promise<{ value: T; answer: string }> {
+  let redo = "";
+  for (let go = 0; go < 2; go++) {
+    const answer = await askAi({ ...request, redo }, onText, signal);
+    try {
+      return { value: await read(answer), answer };
+    } catch (error) {
+      if (!(error instanceof Unusable)) throw error;
+      redo = error.message;
+    }
+  }
+  throw new Error("This model's answer couldn't be used, twice in a row. Try again, or pick another model in Settings.");
 }
+
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");

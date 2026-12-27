@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { IconButton } from "@/components/ui/button";
-import { CheckIcon, CopyIcon, CursorTextIcon, MagnifyingGlassIcon, QuestionIcon, TextAaIcon, TimerIcon } from "@/components/ui/icons";
+import { cx } from "@/components/ui/cx";
+import { Button, IconButton } from "@/components/ui/button";
+import { CheckIcon, CopyIcon, ListNumbersIcon, MagnifyingGlassIcon, PresentationIcon, TextAaIcon } from "@/components/ui/icons";
 import { Menu, MenuAction, MenuCheck, MenuChoices, MenuGroup, MenuLine } from "@/components/ui/menu";
-import type { HelpKind } from "@/lib/ai/help";
 import type { EditorHandle, EditorPrefs } from "./editor";
 import { canTidy } from "./languages";
 
@@ -19,16 +19,21 @@ interface Props {
   editor: RefObject<EditorHandle | null>;
   lang: string;
   languages: { value: string; label: string }[];
-  line: number;
   prefs: EditorPrefs;
   onLanguage: (lang: string) => void;
   onPrefs: (p: EditorPrefs) => void;
-  onAsk: (kind: HelpKind) => void;
+  /** What the AI has read of the code. */
+  state: ReactNode;
+  walking: boolean;
+  onWalk: () => void;
+  steps: boolean;
+  /** Null when there are no steps to show or hide. */
+  onSteps: ((shown: boolean) => void) | null;
   onStartOver: () => void;
 }
 
 /** The row above the code: its language, help with it, and tools for it. */
-export function EditorBar({ editor, lang, languages, line, prefs, onLanguage, onPrefs, onAsk, onStartOver }: Props) {
+export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs, state, walking, onWalk, steps, onSteps, onStartOver }: Props) {
   const langName = languages.find((l) => l.value === lang)?.label ?? lang;
   /** After a command the cursor belongs in the code again, not on the menu button. */
   const acted = useRef(false);
@@ -43,7 +48,7 @@ export function EditorBar({ editor, lang, languages, line, prefs, onLanguage, on
   };
 
   return (
-    <div className="flex items-center gap-0.5 border-b border-line px-1">
+    <div className="@container flex items-center gap-0.5 border-b border-line px-1">
       {languages.length > 1 ? (
         <Menu quiet align="start" label={<span className="text-fg">{langName}</span>} name={`Language: ${langName}`}>
           <MenuChoices value={lang} onChange={onLanguage} choices={languages} />
@@ -52,15 +57,24 @@ export function EditorBar({ editor, lang, languages, line, prefs, onLanguage, on
         <span className="px-3 font-medium">{langName}</span>
       )}
       <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-      <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-        <HelpButton icon={<QuestionIcon size={16} />} onClick={() => onAsk("hint")}>Hint</HelpButton>
-        <HelpButton icon={<CursorTextIcon size={16} />} onClick={() => onAsk("line")}>Explain line {line}</HelpButton>
-        <HelpButton icon={<TimerIcon size={16} />} onClick={() => onAsk("cost")}>How fast is this?</HelpButton>
+      <div className="flex min-w-0 flex-1 items-center gap-2 px-1.5">{state}</div>
+      <Button onClick={onWalk} aria-pressed={walking} className={cx("mr-1", walking && "bg-mark text-mark-ink shadow-none hover:bg-mark")}>
+        <PresentationIcon size={16} />
+        <span className="@max-xl:sr-only">Walk me through it</span>
+      </Button>
+      {onSteps && (
+        <Button onClick={() => onSteps(!steps)} aria-pressed={steps} title={steps ? "Hide the steps" : "Show the steps"} look="quiet" className={cx("mr-1", steps && "bg-active text-fg")}>
+          <ListNumbersIcon size={16} />
+          <span className="@max-3xl:sr-only">Steps</span>
+        </Button>
+      )}
+      {/* On a phone the room goes to what the AI has read. */}
+      <div className="flex gap-0.5 @max-md:hidden">
+        <IconButton label="Find in your code (Ctrl F)" onClick={() => editor.current?.find()}>
+          <MagnifyingGlassIcon size={16} />
+        </IconButton>
+        <CopyButton text={() => editor.current?.text() ?? ""} />
       </div>
-      <IconButton label="Find in your code (Ctrl F)" onClick={() => editor.current?.find()}>
-        <MagnifyingGlassIcon size={16} />
-      </IconButton>
-      <CopyButton text={() => editor.current?.text() ?? ""} />
       <Menu quiet label={<TextAaIcon size={16} />} name="Editor options" focusAfter={focusAfter}>
         <MenuGroup label="Text size">
           <MenuChoices value={String(prefs.size)} onChange={(v) => onPrefs({ ...prefs, size: Number(v) })} choices={SIZES} />
@@ -75,19 +89,6 @@ export function EditorBar({ editor, lang, languages, line, prefs, onLanguage, on
         <MenuAction onClick={act(onStartOver)}>Go back to the starting code</MenuAction>
       </Menu>
     </div>
-  );
-}
-
-function HelpButton({ icon, children, onClick }: { icon: ReactNode; children: ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-8 shrink-0 items-center gap-[7px] rounded-full px-3 font-medium whitespace-nowrap text-mute tabular-nums transition-colors hover:bg-hover hover:text-fg focus-visible:-outline-offset-2"
-    >
-      {icon}
-      <span>{children}</span>
-    </button>
   );
 }
 

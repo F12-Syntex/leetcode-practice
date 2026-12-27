@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { coach, findBug } from "@/lib/ai/coach";
+import { coach } from "@/lib/ai/coach";
 import type { HelpRequest } from "@/lib/ai/help";
 import { AUTO, isModelId, priceOf } from "@/lib/ai/models";
 import { readModels } from "@/lib/ai/openrouter";
 import { withValue } from "@/lib/server/env-file";
 
-const help: HelpRequest = { kind: "hint", line: 1, about: "", title: "T", difficulty: "Easy", topic: "Stack", text: "", lang: "Python3", code: "a = 1", verdict: "" };
+const help: HelpRequest = { kind: "note", about: "", redo: "", title: "T", difficulty: "Easy", topic: "Stack", text: "", lang: "Python3", code: "a = 1", verdict: "" };
 const sent: { url: string; body: Record<string, unknown> }[] = [];
 let answer: () => Response;
 
@@ -75,15 +75,6 @@ it.each([
 it("says so when there is no key", async () => {
   vi.stubEnv("OPENROUTER_API_KEY", "");
   await expect(read()).rejects.toThrow("Add your OpenRouter key");
-});
-
-it("holds a model to the schema only when it can be, and reads JSON wrapped in words", async () => {
-  const bug = { line: 1, question: "Why 1?", fix: { from: 1, to: 1, code: "a = 2", why: "It is 2." } };
-  answer = () => Response.json({ choices: [{ message: { content: `Here:\n\`\`\`json\n${JSON.stringify(bug)}\n\`\`\`` }, finish_reason: "stop" }] });
-  expect(await findBug(help, AUTO)).toEqual(bug);
-  expect(sent[0].body.response_format).toBeUndefined();
-  await findBug(help, "a/holds");
-  expect(sent[1].body.response_format).toMatchObject({ type: "json_schema" });
 });
 
 it("lists models that write text, newest first, with their price", () => {

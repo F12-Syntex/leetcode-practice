@@ -1,5 +1,5 @@
 import { mergeNote } from "./auto-note";
-import type { PracticeDb, AttemptRow, Session } from "./db";
+import type { PracticeDb, AttemptRow, Session, Taught } from "./db";
 import type { PastSubmission, Verdict } from "./leetcode/client";
 import type { Attempt, AttemptStatus, Problem, RunResult } from "./types";
 
@@ -30,9 +30,9 @@ export class Store {
   /** Takes a problem off the list. Refuses once there are attempts, because those are never lost. */
   async removeProblem(slug: string) {
     const { db } = this;
-    await db.transaction("rw", [db.problems, db.attempts, db.drafts, db.sessions, db.notes], async () => {
+    await db.transaction("rw", [db.problems, db.attempts, db.drafts, db.sessions, db.notes, db.taught], async () => {
       if (await db.attempts.where({ slug }).count()) return;
-      await Promise.all([db.problems.delete(slug), db.drafts.where({ slug }).delete(), db.sessions.delete(slug), db.notes.delete(slug)]);
+      await Promise.all([db.problems.delete(slug), db.drafts.where({ slug }).delete(), db.sessions.delete(slug), db.notes.delete(slug), db.taught.where({ slug }).delete()]);
     });
   }
 
@@ -207,6 +207,15 @@ export class Store {
 
   async saveDraft(slug: string, lang: string, code: string, now: number) {
     await this.db.drafts.put({ slug, lang, code, updatedAt: now });
+  }
+
+  async taught(slug: string, kind: string, lang: string): Promise<Taught | null> {
+    return (await this.db.taught.get([slug, kind, lang])) ?? null;
+  }
+
+  /** Replaces what was kept for the same problem, kind and language. */
+  async saveTaught(taught: Taught) {
+    await this.db.taught.put(taught);
   }
 
   async session(slug: string): Promise<Session | null> {

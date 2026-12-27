@@ -25,7 +25,20 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--font-code)", fontVariantLigatures: "none", lineHeight: "1.65", containerType: "inline-size" },
   // As wide as the editor, not the code, so a long answer wraps and stays put when long lines are scrolled.
   // The flow root keeps the note's margins inside it, so the line numbers below stay level with their lines.
-  ".cm-note": { display: "flow-root", position: "sticky", left: `${NUMBERS + FOLDS}em`, width: `calc(100cqw - ${NUMBERS + FOLDS}em - 8px)`, scrollMarginBottom: "48px" },
+  ".cm-note": { display: "flow-root", position: "sticky", left: "var(--gutters)", width: "calc(min(100cqw, var(--beside)) - var(--gutters) - 8px)", scrollMarginBottom: "48px" },
+  // The steps beside the code. They scroll with it.
+  ".cm-margin": { position: "absolute", top: "0", left: "var(--beside)", right: "12px", zIndex: "50" },
+  ".cm-read": { boxShadow: "inset 2px 0 0 var(--app-edge)" },
+  ".cm-unread": { boxShadow: "none", backgroundImage: "linear-gradient(var(--app-mark-strong) 55%, transparent 0)", backgroundSize: "2px 6px", backgroundRepeat: "repeat-y" },
+  ".cm-back > *, .cm-back": { color: "var(--code-gutter)" },
+  ".cm-back span": { color: "inherit !important", fontWeight: "inherit !important" },
+  ".cm-line.cm-look": { backgroundColor: "var(--app-mark)", boxShadow: "inset 2px 0 0 var(--app-mark-strong)" },
+  ".cm-held": { marginLeft: "18px", display: "inline-flex", gap: "12px", fontFamily: "var(--font-sans)", fontSize: "13px", color: "var(--app-mute)", whiteSpace: "nowrap" },
+  ".cm-held b": { fontFamily: "var(--font-code)", fontWeight: "600", color: "var(--app-fg)" },
+  ".cm-look .cm-held, .cm-look .cm-held b": { color: "var(--app-mark-ink)" },
+  ".cm-counts .cm-gutterElement": { minWidth: "72px" },
+  ".cm-count": { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "5px", paddingLeft: "6px", fontSize: "12px", color: "var(--app-mute)" },
+  ".cm-count i": { height: "8px", borderRadius: "2px", backgroundColor: "var(--app-mark-strong)" },
   // Room at the end, so the last line can be scrolled up from the edge.
   ".cm-content": { padding: "14px 0 48px", caretColor: "var(--code-caret)" },
   ".cm-line": { padding: "0 16px 0 6px" },

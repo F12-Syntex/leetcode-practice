@@ -18,7 +18,7 @@ export const store = new Store(db);
 export const practice = new Practice(store, remote);
 export const backups = new Backups(db, new BackupDb());
 
-export const SETTINGS = { lastOpened: "lastOpened", lang: "lang", hiddenColumns: "hiddenColumns", editor: "editor", model: "model", autoNotes: "autoNotes" } as const;
+export const SETTINGS = { lastOpened: "lastOpened", lang: "lang", hiddenColumns: "hiddenColumns", editor: "editor", model: "model", autoNotes: "autoNotes", steps: "steps" } as const;
 
 /** Which window is open. */
 export type OpenWindow = "new" | null;

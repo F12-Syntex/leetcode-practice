@@ -29,6 +29,18 @@ export interface Session {
   usedHelp: boolean;
 }
 
+/** Something the AI made for a problem, kept so that it is only asked for once. Not in backups: it can be made again. */
+export interface Taught {
+  slug: string;
+  kind: string;
+  lang: string;
+  /** The code it is about. Empty when it is about the problem itself. */
+  code: string;
+  /** The answer as it came, read again each time so that a new version of the app can still use it. */
+  answer: string;
+  at: number;
+}
+
 export interface Setting {
   key: string;
   value: unknown;
@@ -40,6 +52,7 @@ export class PracticeDb extends Dexie {
   notes!: EntityTable<Note, "slug">;
   drafts!: Table<Draft, [string, string]>;
   sessions!: EntityTable<Session, "slug">;
+  taught!: Table<Taught, [string, string, string]>;
   settings!: EntityTable<Setting, "key">;
   /** Problems LeetCode won't show us, so they aren't asked for again. */
   unavailable!: EntityTable<{ slug: string }, "slug">;
@@ -55,5 +68,6 @@ export class PracticeDb extends Dexie {
       settings: "key",
       unavailable: "slug",
     });
+    this.version(2).stores({ taught: "[slug+kind+lang], slug" });
   }
 }

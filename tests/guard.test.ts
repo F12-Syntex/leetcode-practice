@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import manifest from "../extension/manifest.json";
-import { buildPrompt, parseBug } from "@/lib/ai/coach";
+import { buildPrompt } from "@/lib/ai/coach";
+import { parseHelp } from "@/lib/ai/request";
 import { EXTENSION_ORIGIN } from "@/lib/leetcode/link";
 import { isFromExtension, isFromThisApp } from "@/lib/server/same-origin";
 
@@ -32,20 +33,27 @@ it("knows the extension by the id its key gives it", () => {
   expect(EXTENSION_ORIGIN).toBe(`chrome-extension://${id}`);
 });
 
-const context = { title: "T", difficulty: "Easy", topic: "Stack", text: "n <= 10^5", lang: "python3", code: "a = 1\nb = 2", verdict: "Wrong Answer" } as const;
+const context = { title: "T", difficulty: "Easy", topic: "Stack", text: "n <= 10^5", lang: "Python3", code: "a = 1\nb = 2", verdict: "Wrong Answer", about: "line 1: a = 1", redo: "" } as const;
 
-it("gives the AI the problem, the verdict and the line that was asked about", () => {
-  const prompt = buildPrompt({ ...context, kind: "line", line: 2, about: "" });
+it("gives the AI the problem, the verdict and what the code did", () => {
+  const prompt = buildPrompt({ ...context, kind: "read" });
   expect(prompt).toContain("n <= 10^5");
-  expect(prompt).toContain("a = 1\n>>> b = 2");
+  expect(prompt).toContain("1: a = 1\n2: b = 2");
   expect(prompt).toContain("<verdict>\nWrong Answer");
-  expect(buildPrompt({ ...context, kind: "hint", line: 2, about: "" })).not.toContain(">>>");
+  expect(prompt).toContain("<about>\nline 1: a = 1");
+  expect(buildPrompt({ ...context, kind: "read", redo: "Part 2 crashed." })).toContain("Part 2 crashed.");
 });
 
-it("turns away a fix that points outside the code", () => {
-  const bug = (line: number, from: number, to: number) => JSON.stringify({ line, question: "Why?", fix: { from, to, code: "", why: "" } });
-  expect(parseBug(bug(2, 1, 2), 2)).toMatchObject({ line: 2 });
-  expect(parseBug(bug(3, 1, 2), 2)).toBeNull();
-  expect(parseBug(bug(1, 2, 1), 2)).toBeNull();
-  expect(parseBug("no", 2)).toBeNull();
+it("keeps a lesson apart from the code of the day", () => {
+  const prompt = buildPrompt({ ...context, kind: "lesson" });
+  expect(prompt).toContain("has to be in Python3");
+  expect(prompt).not.toContain("b = 2");
+  expect(prompt).not.toContain("Wrong Answer");
+});
+
+it("turns away requests that aren't whole", () => {
+  expect(parseHelp({ ...context, kind: "read" })).toMatchObject({ kind: "read", code: "a = 1\nb = 2" });
+  expect(parseHelp({ ...context, kind: "hint" })).toBeNull();
+  expect(parseHelp({ ...context, kind: "read", about: undefined })).toBeNull();
+  expect(parseHelp(null)).toBeNull();
 });

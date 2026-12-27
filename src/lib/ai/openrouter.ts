@@ -4,9 +4,8 @@ import { AUTO, type Model } from "./models";
 /** Tests put a stand-in here. */
 const base = () => process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
 
-const LONGEST_MS = 180_000;
+const LONGEST_MS = 300_000;
 const MODELS_MS = 60 * 60_000;
-const MAX_TOKENS = 8_000;
 
 /** Its message can be shown as it is. */
 export class CoachError extends Error {
@@ -19,17 +18,16 @@ export interface Ask {
   system: string;
   prompt: string;
   effort: "low" | "medium";
+  /** The longest answer, in tokens. */
+  most: number;
 }
 
 interface Listed extends Model {
   maxTokens: number | null;
-  /** It can be held to a JSON schema. */
-  schemas: boolean;
 }
 
 interface Choice {
   delta?: { content?: string | null };
-  message?: { content?: string | null };
   finish_reason?: string | null;
 }
 interface Reply {
@@ -66,11 +64,11 @@ async function call(path: string, key: string | undefined, init: RequestInit = {
   throw explain(reply.status, body?.error);
 }
 
-async function ask({ model, system, prompt, effort }: Ask, more: object, signal?: AbortSignal): Promise<Response> {
+async function ask({ model, system, prompt, effort, most }: Ask, signal?: AbortSignal): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new CoachError("AI help isn't set up yet. Add your OpenRouter key in Settings.");
   const limit = AbortSignal.timeout(LONGEST_MS);
-  const most = (await find(model))?.maxTokens;
+  const limited = (await find(model))?.maxTokens;
   return call("/chat/completions", key, {
     method: "POST",
     signal: signal ? AbortSignal.any([signal, limit]) : limit,
@@ -80,9 +78,9 @@ async function ask({ model, system, prompt, effort }: Ask, more: object, signal?
         { role: "system", content: system },
         { role: "user", content: prompt },
       ],
-      max_tokens: Math.min(MAX_TOKENS, most || MAX_TOKENS),
+      max_tokens: Math.min(most, limited || most),
       reasoning: { effort },
-      ...more,
+      stream: true,
     }),
   });
 }
@@ -94,7 +92,7 @@ function checkEnd(reason: string | null | undefined) {
 
 /** The answer in pieces, as it is written. */
 export async function* stream(question: Ask, signal?: AbortSignal): AsyncGenerator<string> {
-  const reply = await ask(question, { stream: true }, signal);
+  const reply = await ask(question, signal);
   let end: string | null | undefined;
   let any = false;
   try {
@@ -131,18 +129,6 @@ async function* events(reply: Response): AsyncGenerator<string> {
   if (waiting.startsWith("data:")) yield waiting.slice(5).trim();
 }
 
-/** One answer as JSON text. Models that can't be held to the schema are only told about it. */
-export async function json(question: Ask, name: string, schema: object, signal?: AbortSignal): Promise<string> {
-  const prompt = `${question.prompt}\n\nReply with JSON only, matching this schema:\n${JSON.stringify(schema)}`;
-  const held = (await find(question.model))?.schemas;
-  const reply = await ask({ ...question, prompt }, held ? { response_format: { type: "json_schema", json_schema: { name, strict: true, schema } } } : {}, signal);
-  const body = (await reply.json().catch(() => null)) as Reply | null;
-  if (body?.error) throw explain(Number(body.error.code) || 500, body.error);
-  const choice = body?.choices?.[0];
-  checkEnd(choice?.finish_reason);
-  return choice?.message?.content ?? "";
-}
-
 /** Throws a CoachError when OpenRouter doesn't accept the key. */
 export async function checkKey(key: string): Promise<void> {
   await call("/key", key, { signal: AbortSignal.timeout(15_000) });
@@ -170,7 +156,6 @@ interface RawModel {
   architecture?: { output_modalities?: string[] };
   pricing?: { prompt?: string; completion?: string };
   top_provider?: { max_completion_tokens?: number | null };
-  supported_parameters?: string[];
 }
 
 export function readModels(data: RawModel[], now: number): Listed[] {
@@ -187,7 +172,6 @@ export function readModels(data: RawModel[], now: number): Listed[] {
         // Routers have a price of -1.
         price: input >= 0 && output >= 0 ? { input, output } : null,
         maxTokens: m.top_provider?.max_completion_tokens ?? null,
-        schemas: m.supported_parameters?.includes("structured_outputs") ?? false,
       };
     });
 }

@@ -1,6 +1,6 @@
 {
   "name": "leetcode-practice",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "scripts": {
     "predev": "npm run build:extension",
@@ -32,6 +32,7 @@
     "@lezer/highlight": "^1.2.5",
     "@phosphor-icons/react": "^2.1.10",
     "@replit/codemirror-indentation-markers": "^6.5.3",
+    "acorn": "^8.19.2",
     "codemirror": "^6.0.2",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",

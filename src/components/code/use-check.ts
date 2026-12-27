@@ -2,12 +2,10 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { practice, store } from "@/components/shell/app-state";
-import type { Bug, CodeContext } from "@/lib/ai/help";
 import { LeetCodeError } from "@/lib/leetcode/error";
 import { runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
-import type { Attempt, Problem, RunResult } from "@/lib/types";
-import { askForBug } from "./ask-ai";
+import type { Attempt, AttemptStatus, Case, Problem, RunResult } from "@/lib/types";
 
 /** What opens under a line after a check. */
 export type CheckNote =
@@ -18,13 +16,6 @@ export type CheckNote =
       line: number | null;
       title: string;
       detail: string;
-      looking: boolean;
-      bug: Bug | null;
-      error: string;
-      /** The code before the fix went in, or null while it hasn't. */
-      before: string | null;
-      /** The code changed after submitting, so the fix is shown but not put in. */
-      stale: boolean;
     }
   | { kind: "solved"; code: string; attempt: Attempt }
   | { kind: "waiting"; code: string };
@@ -33,8 +24,6 @@ interface Submission {
   lang: string;
   code: string;
   durationS: number;
-  context: () => CodeContext;
-  ai: boolean;
   connected: boolean;
 }
 
@@ -54,7 +43,6 @@ export function useCheck(problem: Problem) {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [note, setNote] = useState<CheckNote | null>(null);
   const latest = useRef<{ result: RunResult | null; attempt: Attempt | null }>({ result: null, attempt: null });
-  const looking = useRef<AbortController | null>(null);
 
   const keep = useCallback((r: RunResult | null, a: Attempt | null) => {
     latest.current = { result: r, attempt: a };
@@ -63,7 +51,6 @@ export function useCheck(problem: Problem) {
   }, []);
 
   const closeNote = useCallback(() => {
-    looking.current?.abort();
     setNote(null);
   }, []);
 
@@ -95,20 +82,21 @@ export function useCheck(problem: Problem) {
   );
 
   const run = useCallback(
-    async (lang: string, code: string, connected: boolean) => {
+    async (lang: string, code: string, connected: boolean): Promise<RunResult | null> => {
       setBusy("run");
       clear();
       const r = await examples(lang, code, connected);
       keep(r, null);
       if (r?.error) setNote({ kind: "stopped", code, line: r.line, ...wrong(r) });
       setBusy(null);
+      return r;
     },
     [clear, examples, keep],
   );
 
-  /** Saves the try and gets it checked. Returns true when it passed. */
+  /** Saves the try and gets it checked. Returns how it went, or null when it couldn't be saved. */
   const submit = useCallback(
-    async ({ lang, code, durationS, context, ai, connected }: Submission): Promise<boolean> => {
+    async ({ lang, code, durationS, connected }: Submission): Promise<AttemptStatus | null> => {
       setBusy("submit");
       clear();
       try {
@@ -121,40 +109,25 @@ export function useCheck(problem: Problem) {
 
         if (a.status === "accepted") {
           setNote({ kind: "solved", code, attempt: a });
-          return true;
+          return a.status;
         }
         if (a.status !== "failed") {
           setNote(a.status === "judging" ? { kind: "waiting", code } : { kind: "stopped", code, line: null, title: "Saved, but not checked.", detail: a.unsent });
-          return false;
+          return a.status;
         }
 
         const byExample = checked && !checked.ok ? wrong(checked) : null;
-        const failed: CheckNote = {
+        setNote({
           kind: "failed",
           code,
           line: checked?.line ?? null,
           title: byExample?.title ?? `${a.verdict}${a.passed !== null && a.total ? `. It passed ${a.passed} of ${a.total} tests` : ""}.`,
           detail: byExample ? byExample.detail : a.detail,
-          looking: ai,
-          bug: null,
-          error: "",
-          before: null,
-          stale: false,
-        };
-        setNote(failed);
-        if (ai) {
-          const control = new AbortController();
-          looking.current = control;
-          // Not awaited: the buttons work again while the model reads the code.
-          void askForBug(context(), control.signal).then(
-            (bug) => control.signal.aborted || setNote({ ...failed, looking: false, bug, line: bug.line }),
-            (e: Error) => control.signal.aborted || setNote({ ...failed, looking: false, error: e.message }),
-          );
-        }
-        return false;
+        });
+        return a.status;
       } catch (error) {
         setNote({ kind: "stopped", code, line: null, title: "Something went wrong while saving.", detail: error instanceof Error ? error.message : String(error) });
-        return false;
+        return null;
       } finally {
         setBusy(null);
       }
@@ -162,9 +135,15 @@ export function useCheck(problem: Problem) {
     [clear, keep, problem],
   );
 
-  const showFix = useCallback((before: string, stale: boolean) => {
-    setNote((n) => (n?.kind === "failed" ? { ...n, before, stale, line: n.bug && !stale ? n.bug.fix.from + n.bug.fix.code.split("\n").length - 1 : n.line } : n));
-  }, []);
+  /** The input the last check went wrong on, or null. */
+  const failing = useCallback((): Case | null => {
+    const { result: r, attempt: a } = latest.current;
+    const i = r && !r.ok ? (r.error ? r.cases.length : r.cases.findIndex((c) => c.ok === false)) : -1;
+    if (problem.cases[i]) return problem.cases[i];
+    // LeetCode names the hidden test in its answer.
+    const hidden = /^Input:\n([\s\S]*?)\n\nYour answer:[\s\S]*?\n\nExpected:\n([\s\S]*)$/.exec(a?.detail ?? "");
+    return hidden ? { input: hidden[1], expected: hidden[2] } : null;
+  }, [problem]);
 
   /** The outcome in words, for the AI. */
   const verdict = useCallback((): string => {
@@ -174,6 +153,7 @@ export function useCheck(problem: Problem) {
     r?.cases.forEach((c, i) => {
       if (c.ok === false) words.push(`Example ${i + 1}: ${describeInput(problem.cases[i]?.input ?? "", problem.signature)}\nGot ${c.got}\nExpected ${c.expected}`);
     });
+    if (r?.ok && r.cases.length) words.push(`It works on all ${r.cases.length} examples.`);
     return [...new Set(words.filter(Boolean))].join("\n");
   }, [problem]);
 
@@ -190,8 +170,10 @@ export function useCheck(problem: Problem) {
       const passed = result.cases.filter((c) => c.ok !== false).length;
       return { text: `${passed} of ${result.cases.length} passed`, tone: result.ok ? "ok" : "bad" };
     };
-    return { busy, result, note, run, submit, clear, closeNote, showFix, verdict, summary };
-  }, [busy, result, attempt, note, run, submit, clear, closeNote, showFix, verdict]);
+    /** The code that was checked last works, as far as anyone checked. */
+    const passed = attempt ? attempt.status === "accepted" : (result?.ok ?? false);
+    return { busy, result, note, passed, run, submit, clear, closeNote, failing, verdict, summary };
+  }, [busy, result, attempt, note, run, submit, clear, closeNote, failing, verdict]);
 }
 
 export type Check = ReturnType<typeof useCheck>;

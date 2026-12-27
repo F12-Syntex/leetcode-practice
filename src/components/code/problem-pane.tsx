@@ -1,25 +1,25 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { practice } from "@/components/shell/app-state";
 import { ArrowUpRightIcon } from "@/components/ui/icons";
 import { Dot } from "@/components/ui/marks";
-import type { CodeContext, HelpKind } from "@/lib/ai/help";
+import type { CodeContext } from "@/lib/ai/help";
 import { LeetCodeError } from "@/lib/leetcode/error";
 import { topicOf } from "@/lib/library";
 import { describeInput } from "@/lib/run/cases";
 import type { Problem, RunResult } from "@/lib/types";
-import { AnswerNote } from "./answer-note";
-import { NoteAction } from "./note-box";
+import { PlayBox, usePlay } from "./play";
 import { ProblemText } from "./problem-text";
-import { useHelp } from "./use-help";
 
 export function ProblemPane({ problem, result, context }: { problem: Problem; result: RunResult | null; context: () => CodeContext }) {
-  const router = useRouter();
-  const { answer, ask, close, goTo, simplify } = useHelp(problem.slug);
+  const state = usePlay(problem, context);
+  const phrases = useMemo(() => state.play?.phrases.map((p) => p.text), [state.play]);
+  const [phrase, setPhrase] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const onPhrase = useCallback((i: number) => setPhrase((now) => (now === i ? null : i)), []);
 
   const getFull = async () => {
     setLoading(true);
@@ -32,7 +32,6 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
       setLoading(false);
     }
   };
-  const button = (kind: HelpKind, label: string) => <NoteAction onClick={() => void ask(kind, 1, context())}>{label}</NoteAction>;
 
   return (
     <>
@@ -46,7 +45,7 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
           <ArrowUpRightIcon size={16} />
         </a>
       </p>
-      <ProblemText html={problem.content} />
+      <ProblemText html={problem.content} phrases={phrases} open={phrase} onPhrase={onPhrase} />
       {problem.source === "builtin" && (
         <p className="mt-2 text-mute">
           This is a short version.{" "}
@@ -57,25 +56,7 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
         </p>
       )}
 
-      <div className="mt-3.5">
-        {answer ? (
-          <AnswerNote
-            answer={answer}
-            title={answer.kind === "explain" ? "In plain words" : "Step by step"}
-            onAsk={(kind) => void ask(kind, 1, context())}
-            onStep={goTo}
-            onSimplify={() => void simplify()}
-            onSetup={() => router.push("/settings")}
-            onClose={close}
-            more={answer.kind === "explain" && button("breakdown", "How do I solve it?")}
-          />
-        ) : (
-          <div className="flex gap-1.5">
-            {button("explain", "Explain it")}
-            {button("breakdown", "Break it down")}
-          </div>
-        )}
-      </div>
+      <PlayBox state={state} phrase={phrase} />
 
       {problem.cases.length > 0 && <Examples problem={problem} result={result} />}
     </>

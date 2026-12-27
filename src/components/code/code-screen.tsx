@@ -8,7 +8,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { LeetCodeError } from "@/lib/leetcode/error";
 import type { Problem } from "@/lib/types";
 import { CodeSkeleton } from "./code-skeleton";
-import { Workspace } from "./workspace";
+import { Workspace, type Tab } from "./workspace";
 
 export function CodeScreen({ slug }: { slug: string }) {
   const problem = useLiveQuery(() => store.problem(slug), [slug]);
@@ -54,14 +54,17 @@ export function CodeScreen({ slug }: { slug: string }) {
   );
 }
 
-interface Start {
+export interface Start {
   lang: string;
   code: string;
+  /** Which tab is open. */
+  tab?: Tab;
 }
 
 /** Works out which language and code to start from, then hands over to the workspace. */
 function Loaded({ problem }: { problem: Problem }) {
   const [start, setStart] = useState<Start | null>(null);
+  const [version, setVersion] = useState(0);
   const { slug } = problem;
 
   useEffect(() => {
@@ -85,7 +88,17 @@ function Loaded({ problem }: { problem: Problem }) {
       </Screen>
     );
   }
-  return <Workspace problem={problem} start={start} />;
+  return (
+    <Workspace
+      key={version}
+      problem={problem}
+      start={start}
+      onLoad={(next) => {
+        setStart(next);
+        setVersion(version + 1);
+      }}
+    />
+  );
 }
 
 export const codeFor = async (problem: Problem, lang: string) =>

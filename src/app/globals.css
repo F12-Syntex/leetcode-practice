@@ -37,6 +37,10 @@
   --app-bad-tint: light-dark(#fcefee, #382120);
   --app-on-bad: light-dark(#fff, #2a0d0a);
   --app-note: light-dark(#f3f3f3, #242424);
+  /* The amber of the logo. It marks what to look at, and nothing else. */
+  --app-mark: light-dark(#ffe6b0, #5a3b08);
+  --app-mark-ink: light-dark(#3d2600, #ffe6b8);
+  --app-mark-strong: light-dark(#f59300, #ffa116);
 
   /* The code editor. */
   --code-bg: var(--app-bg);
@@ -94,6 +98,9 @@
   --color-bad-tint: var(--app-bad-tint);
   --color-on-bad: var(--app-on-bad);
   --color-note: var(--app-note);
+  --color-mark: var(--app-mark);
+  --color-mark-ink: var(--app-mark-ink);
+  --color-mark-strong: var(--app-mark-strong);
 
   --font-sans: var(--font-hanken), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
@@ -103,6 +110,7 @@
   --text-small: 12.5px;
   --text-body: 14px;
   --text-title: 16px;
+  --text-large: 22px;
 
   /* Room for the Settings map side by side. Under this it stacks. */
   --breakpoint-map: 1120px;
@@ -268,6 +276,52 @@
   & h2,
   & h3 {
     font-weight: 600;
+  }
+}
+
+/* Words in the problem that open a picture. */
+@utility phrase {
+  border-radius: 4px;
+  font-weight: 600;
+  text-align: inherit;
+  text-decoration: underline 2px var(--app-mark-strong);
+  text-underline-offset: 4px;
+  &:hover,
+  &[aria-pressed="true"] {
+    background: var(--app-mark);
+    color: var(--app-mark-ink);
+  }
+}
+
+@utility slider {
+  appearance: none;
+  height: 24px;
+  background: none;
+  cursor: pointer;
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--app-edge);
+  }
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--app-edge);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--app-accent);
+  }
+  &::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--app-accent);
   }
 }
 

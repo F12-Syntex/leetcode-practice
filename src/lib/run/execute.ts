@@ -10,14 +10,14 @@ export interface Job {
   anyOrder: boolean;
 }
 
-class ListNode {
+export class ListNode {
   constructor(
     public val: unknown = 0,
     public next: ListNode | null = null,
   ) {}
 }
 
-class TreeNode {
+export class TreeNode {
   constructor(
     public val: unknown = 0,
     public left: TreeNode | null = null,
@@ -84,8 +84,14 @@ function write(value: unknown, type: string): unknown {
 
 const asJson = (v: unknown) => JSON.stringify(v) ?? "undefined";
 
+interface Extra {
+  globals: Record<string, unknown>;
+  /** Called before each case starts. */
+  onCase: () => void;
+}
+
 /** Runs JavaScript against each case. Only call this in a worker: the code is whatever was typed. */
-export function execute({ code, signature, cases, anyOrder }: Job): RunResult {
+export function execute({ code, signature, cases, anyOrder }: Job, extra?: Extra): RunResult {
   let printed = "";
   const print = (...args: unknown[]) => {
     if (printed.length > MAX_PRINTED) return;
@@ -93,7 +99,7 @@ export function execute({ code, signature, cases, anyOrder }: Job): RunResult {
   };
   const console = { log: print, info: print, warn: print, error: print, debug: print, table: print };
   // LeetCode offers these without an import, so code that uses them has to work here too.
-  const globals = { console, ListNode, TreeNode, PriorityQueue, MinPriorityQueue, MaxPriorityQueue, Queue };
+  const globals = { console, ListNode, TreeNode, PriorityQueue, MinPriorityQueue, MaxPriorityQueue, Queue, ...extra?.globals };
 
   const results: CaseResult[] = [];
   const failed = (error: unknown): RunResult => ({
@@ -115,6 +121,7 @@ export function execute({ code, signature, cases, anyOrder }: Job): RunResult {
 
   for (const { input, expected } of cases) {
     printed = "";
+    extra?.onCase();
     let got: string;
     try {
       const values = input.split("\n").map((l) => JSON.parse(l));

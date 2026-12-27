@@ -10,7 +10,7 @@ A web app for practising LeetCode and algorithms. You pick a problem, solve it i
 - **Code** has the problem beside an editor. Run checks the examples, Submit saves the try and sends it to LeetCode. The editor has suggestions, find and replace, folding, several cursors, and marks a mistake once you leave its line.
 - **Tries** lists every attempt, failed ones too, and syncs with LeetCode. The first sync brings in your whole history.
 - **Skills** is a road map of 13 topics in order, with how you're doing in each.
-- **AI help** opens under the line it's about, one small step at a time: hints, explanations, how fast your code is, a review, and the line that made a submission fail. It writes a note for each problem you solve.
+- **AI help** teaches with pictures made for each problem. It can walk you through the solution one part at a time, checking your code as you write it. It shows what each step of your code does next to the lines, asks a question where one goes wrong, and shows how fast your code is. It also writes a note for each problem you solve.
 
 ## Run it
 
