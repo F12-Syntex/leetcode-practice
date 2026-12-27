@@ -19,6 +19,7 @@ import { topicOf } from "@/lib/library";
 import { TARGET_MINUTES } from "@/lib/schedule";
 import { sameCode } from "@/lib/teach/lines";
 import type { Attempt, Problem } from "@/lib/types";
+import { AskBox } from "./ask-box";
 import { codeFor, type Start } from "./code-screen";
 import { DEFAULT_PREFS, Editor, type EditorHandle } from "./editor";
 import { EditorBar } from "./editor-bar";
@@ -83,6 +84,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const { fast } = speed;
   /** Asking for these before solving means the solve wasn't unaided. */
   const countHelp = () => void store.updateSession(slug, () => ({ usedHelp: true }));
+  /** The line a question is asked under. */
+  const [asking, setAsking] = useState<number | null>(null);
   /** The reading whose steps were closed. The next one shows its steps again. */
   const [away, setAway] = useState(0);
   const wanted = Boolean(shown) && (!reading.read || reading.read.at !== away);
@@ -154,6 +157,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
     setWalking(false);
     editor.current?.element()?.focus();
   };
+  const closeAsk = () => {
+    setAsking(null);
+    editor.current?.element()?.focus({ preventScroll: true });
+  };
+  const toggleAsk = () => (asking === null ? setAsking(editor.current?.line() ?? 1) : closeAsk());
   const hideSteps = () => setAway(reading.read?.at ?? 0);
   /** Back to only the code. */
   const closeSpeed = () => {
@@ -285,6 +293,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
               setAway(0);
               setShown(on);
             } : null}
+            asking={asking !== null}
+            onAsk={toggleAsk}
             onStartOver={startOver}
           />
           <Editor
@@ -301,6 +311,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
             }}
             onRun={() => !busy && void run()}
             onSubmit={() => !busy && void submit()}
+            onAsk={toggleAsk}
+            ask={asking === null ? null : { line: asking, box: <AskBox langName={langName} langSlug={lang} context={context} onClose={closeAsk} /> }}
           >
             <EditorNote
               check={check.note}

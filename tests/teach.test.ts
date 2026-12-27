@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLesson, readPlay, readReading, readSpeed, readVerdict, Unusable } from "@/lib/teach/answers";
+import { readHow, readLesson, readPlay, readReading, readSpeed, readVerdict, Unusable } from "@/lib/teach/answers";
 import { draw } from "@/lib/teach/picture";
 import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest, goalsOf, momentFor, partsDone } from "@/lib/teach/progress";
@@ -72,6 +72,11 @@ it("keeps steps inside the code and apart from each other", () => {
 it("gives a loop only the lines that no step inside it has", () => {
   const steps = [{ from: 4, to: 8, name: "Loop", does: "a" }, { from: 5, to: 6, does: "b" }, { from: 9, to: 9, does: "c" }, { from: 9, to: 9, does: "d" }];
   expect(readReading(JSON.stringify({ steps }), 9).steps.map((s) => s.lines)).toEqual([[4, 7, 8], [5, 6], [9]]);
+});
+
+it("reads an answer to a question, with or without an example", () => {
+  expect(readHow('{"say": "Use `set()`.", "code": "```python\\nseen = set()\\n```"}')).toEqual({ say: "Use `set()`.", code: "seen = set()", watch: "" });
+  expect(() => readHow('{"code": "x"}')).toThrow("say");
 });
 
 it("reads the smaller answers", () => {

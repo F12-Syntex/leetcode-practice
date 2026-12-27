@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { cx } from "@/components/ui/cx";
 import { Button, IconButton } from "@/components/ui/button";
-import { CheckIcon, CopyIcon, ListNumbersIcon, MagnifyingGlassIcon, PresentationIcon, TextAaIcon } from "@/components/ui/icons";
+import { ListNumbersIcon, MagnifyingGlassIcon, PresentationIcon, QuestionIcon, TextAaIcon } from "@/components/ui/icons";
 import { Menu, MenuAction, MenuCheck, MenuChoices, MenuGroup, MenuLine } from "@/components/ui/menu";
+import { CopyButton } from "./copy-button";
 import type { EditorHandle, EditorPrefs } from "./editor";
 import { canTidy } from "./languages";
 
@@ -29,11 +30,13 @@ interface Props {
   steps: boolean;
   /** Null when there are no steps to show or hide. */
   onSteps: ((shown: boolean) => void) | null;
+  asking: boolean;
+  onAsk: () => void;
   onStartOver: () => void;
 }
 
 /** The row above the code: its language, help with it, and tools for it. */
-export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs, state, walking, onWalk, steps, onSteps, onStartOver }: Props) {
+export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs, state, walking, onWalk, steps, onSteps, asking, onAsk, onStartOver }: Props) {
   const langName = languages.find((l) => l.value === lang)?.label ?? lang;
   /** After a command the cursor belongs in the code again, not on the menu button. */
   const acted = useRef(false);
@@ -71,12 +74,15 @@ export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs,
           <span className="@max-3xl:sr-only">Steps</span>
         </Button>
       )}
+      <IconButton label="Ask how to do something (Ctrl I)" aria-pressed={asking} onClick={onAsk} className={asking ? "bg-active text-fg" : ""}>
+        <QuestionIcon size={16} />
+      </IconButton>
       {/* On a phone the room goes to what the AI has read. */}
       <div className="flex gap-0.5 @max-md:hidden">
         <IconButton label="Find in your code (Ctrl F)" onClick={() => editor.current?.find()}>
           <MagnifyingGlassIcon size={16} />
         </IconButton>
-        <CopyButton text={() => editor.current?.text() ?? ""} />
+        <CopyButton label="Copy your code" text={() => editor.current?.text() ?? ""} />
       </div>
       <Menu quiet onOpen={closeFind} label={<TextAaIcon size={16} />} name="Editor options" focusAfter={focusAfter}>
         <MenuGroup label="Text size">
@@ -92,19 +98,5 @@ export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs,
         <MenuAction onClick={act(onStartOver)}>Go back to the starting code</MenuAction>
       </Menu>
     </div>
-  );
-}
-
-function CopyButton({ text }: { text: () => string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  return (
-    <IconButton label={copied ? "Copied" : "Copy your code"} onClick={() => void navigator.clipboard.writeText(text()).then(() => setCopied(true), () => {})}>
-      {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-    </IconButton>
   );
 }

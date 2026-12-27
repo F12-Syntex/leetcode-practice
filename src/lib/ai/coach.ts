@@ -107,6 +107,15 @@ Time O(?) and space O(?), and why in a few words.
 Watch out: the mistake their failed tries made, or the easiest one to make here. One sentence.
 
 Write about the approach in their code, not another one. If the verdict doesn't say it was accepted, write where they have got to and what to try next, and don't give the solution.`,
+
+  how: `They ask how to do something in their language, in the middle of writing their code. Answer like a good cheat sheet.
+${JSON_ONLY}
+{"say", "code", "watch"}
+"say" answers in one or two sentences, and names the thing to use.
+"code" is a small working example in their language, one to six lines, with a short comment where the result isn't plain to see. Use made-up names and values, not the ones from the problem. On LeetCode "Python" is Python 2 and "Python3" is Python 3. Include an import if it needs one.
+"watch" is the one mistake people make with it, or how long it takes if that matters. One sentence, or "" when there is nothing worth saying.
+This is for knowing the language. If they ask how to solve the problem, or for a step of the solution, don't give it or hint at which approach is best. Then "say" asks one question that gets them thinking, "code" shows only a piece of the language they named, or is "", and "watch" is "".
+The question can be in any words, and can be just a word or two. If it is about another language, answer for that one.`,
 };
 
 /** What `about` holds for each kind. */
@@ -117,6 +126,7 @@ const ABOUT: Record<HelpKind, string> = {
   read: "What the code did, line by line, when it ran",
   speed: "The code's parameters",
   note: "Their earlier tries that failed, oldest first",
+  how: "Their question, which starts with \"How do I\"",
 };
 
 export function buildPrompt({ kind, about, redo, title, difficulty, topic, text, lang, code, verdict }: HelpRequest): string {
@@ -126,6 +136,7 @@ export function buildPrompt({ kind, about, redo, title, difficulty, topic, text,
   return [
     `<problem title="${title}" difficulty="${difficulty}" topic="${topic}">\n${text}\n</problem>`,
     kind === "lesson" && `The code has to be in ${lang}.`,
+    kind === "how" && `They are writing ${lang}.`,
     shown,
     shown && verdict && `<verdict>\n${verdict}\n</verdict>`,
     about && `${ABOUT[kind]}:\n<about>\n${about}\n</about>`,
@@ -137,11 +148,14 @@ export function buildPrompt({ kind, about, redo, title, difficulty, topic, text,
 }
 
 /** A lesson has a lot of code in it, and thinking counts too. */
-const LONGEST: Record<HelpKind, number> = { play: 10_000, lesson: 32_000, check: 6_000, read: 12_000, speed: 8_000, note: 8_000 };
+const LONGEST: Record<HelpKind, number> = { play: 10_000, lesson: 32_000, check: 6_000, read: 12_000, speed: 8_000, note: 8_000, how: 4_000 };
+
+/** These need little thought, and someone is waiting. */
+const QUICK = new Set<HelpKind>(["note", "play", "how"]);
 
 /** Streams the reply as text. Throws CoachError with a message that can be shown. */
 export const coach = (request: HelpRequest, model: string, signal?: AbortSignal): AsyncGenerator<string> =>
   stream(
-    { model, system: SYSTEM, prompt: buildPrompt(request), effort: request.kind === "note" || request.kind === "play" ? "low" : "medium", most: LONGEST[request.kind] },
+    { model, system: SYSTEM, prompt: buildPrompt(request), effort: QUICK.has(request.kind) ? "low" : "medium", most: LONGEST[request.kind] },
     signal,
   );

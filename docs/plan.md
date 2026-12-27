@@ -74,6 +74,7 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **Problem in pictures** makes a small puzzle from the problem.
 - **Walk me through it** is a lesson for this problem. Each part asks a question, says why, then has you write that part. It never writes the code into your editor.
 - **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. If a step is wrong, it asks a question first and tells you only if you want.
+- **How do I** (Ctrl I) answers a question about the language under the line you're on, with a small example. It doesn't give away the solution, and it doesn't count as help.
 - **How fast it is** counts how often each line runs as the input grows.
 
 Lessons and readings are kept in the `taught` table, so the same thing is never asked twice. They aren't in backups, because they can be made again.

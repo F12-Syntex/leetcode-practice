@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 
 /** Every colour here is a `--code-*` token in globals.css, so a new look for the app never has to touch this file. */
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.self], color: "var(--code-keyword)" },
   { tag: [t.string, t.special(t.string), t.regexp, t.character, t.escape], color: "var(--code-string)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--code-number)" },

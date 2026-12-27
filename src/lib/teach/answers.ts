@@ -136,6 +136,20 @@ export function readSpeed(answer: string): Speed {
   return speed;
 }
 
+export interface How {
+  say: string;
+  /** An example, or empty. */
+  code: string;
+  watch: string;
+}
+
+export function readHow(answer: string): How {
+  const raw = json(answer);
+  const how = { say: text(raw.say), code: code(raw.code), watch: text(raw.watch) };
+  need(how.say, `"say" was missing.`);
+  return how;
+}
+
 export function readVerdict(answer: string, parts: number): Verdict {
   const raw = json(answer);
   need(Number.isInteger(raw.done), `"done" has to be a whole number.`);

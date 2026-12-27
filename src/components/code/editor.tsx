@@ -28,6 +28,8 @@ export interface EditorHandle {
   replaceAll: (code: string) => void;
   find: () => void;
   closeFind: () => void;
+  /** The line the cursor is on. */
+  line: () => number;
   comment: () => void;
   /** Sets every line to the indent its place in the code calls for. */
   tidy: () => void;
@@ -64,6 +66,9 @@ interface EditorProps {
   onChange: (code: string) => void;
   onRun: () => void;
   onSubmit: () => void;
+  onAsk: () => void;
+  /** Where the question box is, and what is in it. */
+  ask: { line: number; box: ReactNode } | null;
 }
 
 class NoteWidget extends WidgetType {
@@ -81,15 +86,17 @@ class NoteWidget extends WidgetType {
   }
 }
 
-const placeNote = StateEffect.define<{ line: number | "end"; bad: boolean; host: HTMLElement } | null>();
+type Placed = { line: number | "end"; bad: boolean; host: HTMLElement } | null;
+const placeNote = StateEffect.define<Placed>();
+const placeAsk = StateEffect.define<Placed>();
 
-/** The note's place moves with the code around it. */
-const noteField = StateField.define<DecorationSet>({
+/** Something under a line. Its place moves with the code around it. */
+const under = (place: typeof placeNote, side: number) => StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(marks, tr) {
     marks = marks.map(tr.changes);
     for (const e of tr.effects) {
-      if (!e.is(placeNote)) continue;
+      if (!e.is(place)) continue;
       if (!e.value) {
         marks = Decoration.none;
         continue;
@@ -98,13 +105,16 @@ const noteField = StateField.define<DecorationSet>({
       const { doc } = tr.state;
       const n = line === "end" ? doc.lineAt(doc.toString().trimEnd().length).number : line;
       const at = doc.line(Math.max(1, Math.min(n, doc.lines)));
-      const widget = Decoration.widget({ widget: new NoteWidget(host), block: true, side: 1 }).range(at.to);
+      const widget = Decoration.widget({ widget: new NoteWidget(host), block: true, side }).range(at.to);
       marks = Decoration.set(bad ? [Decoration.line({ class: "cm-badLine" }).range(at.from), widget] : [widget]);
     }
     return marks;
   },
   provide: (f) => EditorView.decorations.from(f),
 });
+
+const noteField = under(placeNote, 2);
+const askField = under(placeAsk, 1);
 
 const placeCards = StateEffect.define<{ line: number; host: HTMLElement }[]>();
 
@@ -178,7 +188,7 @@ const unfoldAt = (state: EditorState, line: number | "end") => {
   return open;
 };
 
-export function Editor({ ref, initial, lang, prefs, note, children, dress, cards, onChange, onRun, onSubmit }: EditorProps) {
+export function Editor({ ref, initial, lang, prefs, note, children, dress, cards, onChange, onRun, onSubmit, onAsk, ask }: EditorProps) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const text = useRef(initial);
@@ -189,19 +199,20 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
   const [find, setFind] = useState<{ view: EditorView; host: HTMLElement; found: Found } | null>(null);
   /** The note is drawn in here by React, and CodeMirror puts this between its lines. */
   const [host] = useState(() => newHost("cm-note"));
+  const [askHost] = useState(() => newHost("cm-note"));
   const [margin] = useState(() => newHost("cm-margin"));
   const [beside, setBeside] = useState<number | null>(null);
   const wide = beside !== null;
   const placeMargin = useRef(() => {});
   const fitRef = useRef(() => {});
   const counting = useRef(new Compartment());
-  const events = useRef({ onChange, onRun, onSubmit });
+  const events = useRef({ onChange, onRun, onSubmit, onAsk });
   useEffect(() => {
-    events.current = { onChange, onRun, onSubmit };
+    events.current = { onChange, onRun, onSubmit, onAsk };
   });
 
   useEffect(() => {
-    const run = (name: "onRun" | "onSubmit") => () => {
+    const run = (name: "onRun" | "onSubmit" | "onAsk") => () => {
       events.current[name]();
       return true;
     };
@@ -213,7 +224,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
           counting.current.of([]), lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true }),
-          guides, look, dressField, cardField, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
+          guides, look, dressField, cardField, askField, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
           search({
             top: true,
             createPanel: (view) => {
@@ -229,7 +240,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
               };
             },
           }),
-          Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }])),
+          Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }, { key: "Mod-i", run: run("onAsk") }])),
           keymap.of([
             { key: "Tab", run: acceptCompletion },
             ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...foldKeymap, ...lintKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
@@ -255,6 +266,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
     const measure = () => v.dispatch({ effects: measured.current.reconfigure(EditorView.theme({})) });
     const resized = new ResizeObserver(measure);
     resized.observe(host);
+    resized.observe(askHost);
     resized.observe(v.contentDOM.firstElementChild!);
     // On the page itself, because going over the code would otherwise draw everything again and again.
     const lit = (e: Event) => {
@@ -281,7 +293,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
       v.destroy();
       view.current = null;
     };
-  }, [host, margin]);
+  }, [host, askHost, margin]);
 
   useEffect(() => {
     let live = true;
@@ -322,6 +334,14 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
     return () => cancelAnimationFrame(frame);
   }, [host, line, bad]);
 
+  const askLine = ask?.line;
+  useEffect(() => {
+    view.current?.dispatch({ effects: placeAsk.of(askLine === undefined ? null : { line: askLine, bad: false, host: askHost }) });
+    if (askLine === undefined) return;
+    const frame = requestAnimationFrame(() => askHost.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    return () => cancelAnimationFrame(frame);
+  }, [askHost, askLine]);
+
   useImperativeHandle(ref, () => {
     const set = (from: number, to: number, insert: string) => view.current?.dispatch({ changes: { from, to, insert }, annotations: Transaction.userEvent.of("input") });
     const all = (code: string) => view.current && set(0, view.current.state.doc.length, code);
@@ -334,6 +354,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
       replaceAll: all,
       find: () => view.current && openSearchPanel(view.current),
       closeFind: () => view.current && closeSearchPanel(view.current),
+      line: () => (view.current ? view.current.state.doc.lineAt(view.current.state.selection.main.head).number : 1),
       comment: () => view.current && toggleComment(view.current),
       tidy: () => view.current && tidy(view.current),
       element: () => view.current?.contentDOM ?? null,
@@ -345,6 +366,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
       <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "100cqw", "--band": wide ? `calc(${beside - JOIN}px - var(--gutters))` : "calc(100% - 8px)" } as CSSProperties} className="isolate h-full min-h-0 overflow-hidden" />
       {find && createPortal(<FindBar view={find.view} found={find.found} />, find.host)}
       {note && createPortal(children, host)}
+      {ask && createPortal(ask.box, askHost)}
       {wide ? <Margin view={view} host={margin} cards={cards} placeRef={placeMargin} /> : cards.map((c, i) => hosts[i] && createPortal(c.node, hosts[i].host, c.key))}
     </>
   );
