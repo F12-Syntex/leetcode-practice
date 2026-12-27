@@ -214,6 +214,11 @@ export class Store {
     return (await this.db.taught.get([slug, kind, lang])) ?? null;
   }
 
+  /** The review of this code, whichever try it was made for. */
+  async review(slug: string, lang: string, code: string): Promise<Taught | null> {
+    return (await this.db.taught.where({ slug }).filter((t) => t.kind === "review" && t.lang.startsWith(`${lang}:`) && t.code === code).first()) ?? null;
+  }
+
   /** Replaces what was kept for the same problem, kind and language. */
   async saveTaught(taught: Taught) {
     await this.db.taught.put(taught);

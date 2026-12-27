@@ -77,6 +77,8 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **Walk me through it** is a lesson for this problem. Each part asks a question, says why, then has you write that part. It never writes the code into your editor.
 - **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. A step disappears when its lines are changed, because it's about code that's gone.
 - **What went wrong** opens under the code after every failed run or submit. It has the error, its line, the input and what the error means (`src/lib/explain-error.ts`, no key needed). The AI then asks one question about the first mistake, and explains it if you want. Other mistakes wait until that one is fixed.
+- **Review** opens under the code after every accepted solution, and from Review it on any accepted one in Tries. It gives an honest verdict, what's good, each change beside your own lines with the reason, and the better code. That code is run on the examples first, and the AI gets one more go if it fails. If it couldn't be run, the review says so. If you solved the problem before, in any language, it also says which solution is better and why. Each review is kept.
+- **Redoing** a problem that is due hides your old solutions in Tries until you solve it again. Showing one or opening its review counts as help.
 - **How do I** (Ctrl I) answers a question about the language under the line you're on, with a small example. It doesn't give away the solution, and it doesn't count as help.
 - **How fast it is** counts how often each line runs as the input grows.
 

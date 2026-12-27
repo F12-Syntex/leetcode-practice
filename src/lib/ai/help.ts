@@ -1,7 +1,7 @@
 import type { Difficulty } from "../types";
 
 /** What the AI can be asked for. Each answer is described in `teach/` and in `coach.ts`, except the note, which is plain text. */
-export const HELP_KINDS = ["play", "lesson", "check", "read", "speed", "note", "how"] as const;
+export const HELP_KINDS = ["play", "lesson", "check", "read", "speed", "note", "how", "review"] as const;
 export type HelpKind = (typeof HELP_KINDS)[number];
 
 export interface CodeContext {
@@ -18,7 +18,7 @@ export interface CodeContext {
 
 export interface HelpRequest extends CodeContext {
   kind: HelpKind;
-  /** What else it needs to know: the starting code, the parts of the lesson, what the code did when it ran, the tries that failed, or the question. */
+  /** What else it needs to know: the starting code, the parts of the lesson, what the code did when it ran, the tries that failed, the question, or another solution of theirs. */
   about: string;
   /** What was wrong with its last answer, when it has to do it again. */
   redo: string;

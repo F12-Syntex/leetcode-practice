@@ -43,6 +43,7 @@ const theme = EditorView.theme({
   "[data-changed] & .cm-badLine": { backgroundColor: "transparent" },
   ".cm-join": { fill: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", transition: "d 200ms" },
   ".cm-card": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), var(--code-bg))", "--app-track": "var(--app-code)" },
+  ".cm-tint": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", boxShadow: "inset 3px 0 0 var(--step)" },
   ".cm-number": { backgroundColor: "var(--step)", color: "var(--app-on-step)" },
   "&": { height: "100%", fontSize: "var(--code-size)", backgroundColor: "var(--code-bg)", color: "var(--code-fg)" },
   "&.cm-focused": { outline: "none" },

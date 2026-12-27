@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } f
 import { bracketMatching, foldedRanges, foldGutter, foldKeymap, indentOnInput, indentRange, indentUnit, unfoldEffect } from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
 import { closeSearchPanel, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction, type Text } from "@codemirror/state";
 import {
   crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers,
   rectangularSelection, WidgetType, type DecorationSet,
@@ -93,7 +93,10 @@ type Placed = { line: number | "end"; bad: boolean; host: HTMLElement } | null;
 const placeNote = StateEffect.define<Placed>();
 const placeAsk = StateEffect.define<Placed>();
 
-/** Something under a line. Its place moves with the code around it. */
+/** The line that notes at the end go under: the last one with something on it. */
+const lastLine = (doc: Text) => doc.lineAt(doc.toString().trimEnd().length);
+
+/** Something under a line. Its place moves with the code around it, or stays under the last line. */
 const under = (place: typeof placeNote, side: number) => StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(before, tr) {
@@ -104,6 +107,11 @@ const under = (place: typeof placeNote, side: number) => StateField.define<Decor
         if (mark.spec.widget) marks = Decoration.set([mark.range(tr.state.doc.lineAt(tr.changes.mapPos(to)).to)]);
       });
     }
+    if (tr.docChanged) {
+      before.between(0, tr.startState.doc.length, (_, __, mark) => {
+        if (mark.spec.atEnd) marks = Decoration.set([mark.range(lastLine(tr.state.doc).to)]);
+      });
+    }
     for (const e of tr.effects) {
       if (!e.is(place)) continue;
       if (!e.value) {
@@ -112,9 +120,9 @@ const under = (place: typeof placeNote, side: number) => StateField.define<Decor
       }
       const { line, bad, host } = e.value;
       const { doc } = tr.state;
-      const n = line === "end" ? doc.lineAt(doc.toString().trimEnd().length).number : line;
+      const n = line === "end" ? lastLine(doc).number : line;
       const at = doc.line(Math.max(1, Math.min(n, doc.lines)));
-      const widget = Decoration.widget({ widget: new NoteWidget(host), block: true, side }).range(at.to);
+      const widget = Decoration.widget({ widget: new NoteWidget(host), block: true, side, atEnd: line === "end" }).range(at.to);
       marks = Decoration.set(bad ? [Decoration.line({ class: "cm-badLine" }).range(at.from), widget] : [widget]);
     }
     return marks;

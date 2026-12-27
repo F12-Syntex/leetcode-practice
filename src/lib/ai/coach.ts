@@ -117,6 +117,24 @@ ${JSON_ONLY}
 "watch" is the one mistake people make with it, or how long it takes if that matters. One sentence, or "" when there is nothing worth saying.
 This is for knowing the language. If they ask how to solve the problem, or for a step of the solution, don't give it or hint at which approach is best. Then "say" asks one question that gets them thinking, "code" shows only a piece of the language they named, or is "", and "watch" is "".
 The question can be in any words, and can be just a word or two. If it is about another language, answer for that one.`,
+
+  review: `Review their solution. It works, so this is about making it better, the way a good engineer reviews a friend's code: honest, specific and short. Don't ask questions here. Tell them what could be better, and show it. The code has line numbers.
+${JSON_ONLY}
+{
+  "verdict": "",
+  "slow": "",
+  "good": [""],
+  "better": "",
+  "changes": [{"from", "to", "title", "why", "code"}],
+  "compare": null
+}
+- "verdict": the honest answer to "is this a good solution?" in one sentence of at most 20 words. If it is long-winded or clumsy, say so and name the main reason. If nothing is worth changing, say it is good as it is. Don't praise it for working.
+- "slow": only when a known way has a better time complexity. One or two sentences: how long theirs takes, which line causes it, and what is possible. Otherwise "". Extra passes that don't change the complexity are not slow.
+- "good": one to three things this code really does well, a few words each. [] if there are none.
+- "better": the whole solution with every change made, ready to submit, in the same language, with the same class and method. Keep their approach unless another is faster or clearly simpler. Don't put comments in it. On LeetCode "Python" is Python 2 and "Python3" is Python 3.
+- "changes": what is different in "better", at most five, the one that matters most first. Together they cover every difference. "from" and "to" are the lines of theirs that change. "title" says what to do in two to six words, such as "Compare the dictionaries directly". "why" is one or two sentences on what they gain, naming the language feature or technique. If lines can go, say why they were never needed. "code" is what takes the place of those lines, copied letter for letter from "better", or "" when the lines just go.
+Only suggest what makes it faster, shorter or clearer in a way most engineers would agree on. Leave out matters of taste, type hints and comments. If nothing is worth changing, "changes" is [] and "better" is "".
+- "compare": null, unless another solution of theirs is given. Then {"pick", "say"}. "pick" is "this" when the code under review is the better approach, "other" when the other one is, and "same" when neither is. They can be in different languages, so judge the approach and not the language or the milliseconds. "say" is one or two sentences on why, and names what the weaker one could learn from the other.`,
 };
 
 /** What `about` holds for each kind. */
@@ -128,10 +146,11 @@ const ABOUT: Record<HelpKind, string> = {
   speed: "The code's parameters",
   note: "Their earlier tries that failed, oldest first",
   how: "Their question, which starts with \"How do I\"",
+  review: "Another accepted solution of theirs to compare it with",
 };
 
 export function buildPrompt({ kind, about, redo, title, difficulty, topic, text, lang, code, verdict }: HelpRequest): string {
-  const lines = kind === "read" ? code.split("\n").map((l, i) => `${i + 1}: ${l}`).join("\n") : code;
+  const lines = kind === "read" || kind === "review" ? code.split("\n").map((l, i) => `${i + 1}: ${l}`).join("\n") : code;
   // A lesson starts from nothing and is kept for next time, so it shouldn't lean on what is in the editor today.
   const shown = kind === "lesson" || kind === "play" ? "" : code.trim() ? `<code language="${lang}">\n${lines}\n</code>` : "They haven't written any code yet.";
   return [
@@ -149,7 +168,7 @@ export function buildPrompt({ kind, about, redo, title, difficulty, topic, text,
 }
 
 /** A lesson has a lot of code in it, and thinking counts too. */
-const LONGEST: Record<HelpKind, number> = { play: 10_000, lesson: 32_000, check: 6_000, read: 12_000, speed: 8_000, note: 8_000, how: 4_000 };
+const LONGEST: Record<HelpKind, number> = { play: 10_000, lesson: 32_000, check: 6_000, read: 12_000, speed: 8_000, note: 8_000, how: 4_000, review: 14_000 };
 
 /** These need little thought, and someone is waiting. */
 const QUICK = new Set<HelpKind>(["note", "play", "how"]);

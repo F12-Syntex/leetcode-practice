@@ -13,12 +13,17 @@ interface TriesPaneProps {
   /** Oldest first. */
   attempts: Attempt[];
   connected: boolean;
+  /** The problem is being redone, so solutions stay out of sight until asked for. */
+  hide: boolean;
+  onLook: () => void;
+  /** Null without AI. */
+  onReview: ((a: Attempt) => void) | null;
   onUse: (a: Attempt) => void;
   onSend: (id: number) => Promise<Attempt>;
   onRemove: () => void;
 }
 
-export function TriesPane({ attempts, connected, onUse, onSend, onRemove }: TriesPaneProps) {
+export function TriesPane({ attempts, onRemove, ...rest }: TriesPaneProps) {
   const { library } = useApp();
   if (!attempts.length) {
     return (
@@ -31,14 +36,17 @@ export function TriesPane({ attempts, connected, onUse, onSend, onRemove }: Trie
   return (
     <ol>
       {attempts.toReversed().map((a) => (
-        <Try key={a.id} a={a} now={library!.now} connected={connected} onUse={onUse} onSend={onSend} />
+        <Try key={a.id} a={a} now={library!.now} {...rest} />
       ))}
     </ol>
   );
 }
 
-function Try({ a, now, connected, onUse, onSend }: { a: Attempt; now: number } & Pick<TriesPaneProps, "connected" | "onUse" | "onSend">) {
+function Try({ a, now, connected, hide, onLook, onReview, onUse, onSend }: { a: Attempt; now: number } & Omit<TriesPaneProps, "attempts" | "onRemove">) {
   const [sending, setSending] = useState(false);
+  const [looked, setLooked] = useState(false);
+  const solved = a.status === "accepted";
+  const hidden = hide && solved && !looked;
   const facts = [
     a.durationS !== null && minutes(Math.max(1, Math.round(a.durationS / 60))),
     languageName(a.lang),
@@ -65,10 +73,26 @@ function Try({ a, now, connected, onUse, onSend }: { a: Attempt; now: number } &
         </summary>
         <div className="grid gap-2 pb-4 pl-[22px]">
           {a.detail && <pre className="max-h-40 overflow-auto font-mono text-small whitespace-pre-wrap text-bad">{a.detail}</pre>}
-          <pre className="max-h-80 overflow-auto rounded-control bg-track px-3 py-2.5 font-mono text-small">{a.code}</pre>
+          {hidden ? (
+            <p className="text-pretty text-mute">Hidden while you redo this one. Looking at it, or at its review, counts as help.</p>
+          ) : (
+            <pre className="max-h-80 overflow-auto rounded-control bg-track px-3 py-2.5 font-mono text-small">{a.code}</pre>
+          )}
           {a.unsent && <p className="text-[13px] text-mute">Not on LeetCode: {a.unsent.replace(/\.?$/, ".")}</p>}
-          <div className="flex gap-1.5">
-            <NoteAction onClick={() => onUse(a)}>Use this code</NoteAction>
+          <div className="flex flex-wrap gap-1.5">
+            {solved && onReview && a.code.trim() && <NoteAction onClick={() => onReview(a)}>Review it</NoteAction>}
+            {hidden ? (
+              <NoteAction
+                onClick={() => {
+                  setLooked(true);
+                  onLook();
+                }}
+              >
+                Show it
+              </NoteAction>
+            ) : (
+              <NoteAction onClick={() => onUse(a)}>Use this code</NoteAction>
+            )}
             {!a.leetcodeId && connected && (
               <NoteAction onClick={send} disabled={sending}>
                 {sending ? "Sending" : "Send to LeetCode"}

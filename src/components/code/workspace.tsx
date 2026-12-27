@@ -17,6 +17,7 @@ import { clock, minutes } from "@/lib/format";
 import { htmlToText } from "@/lib/html";
 import { topicOf } from "@/lib/library";
 import { TARGET_MINUTES } from "@/lib/schedule";
+import type { Change } from "@/lib/teach/answers";
 import { sameCode } from "@/lib/teach/lines";
 import type { Attempt, Problem } from "@/lib/types";
 import { AskBox } from "./ask-box";
@@ -35,6 +36,7 @@ import { useCheck, type Check } from "./use-check";
 import { useCodingTime } from "./use-coding-time";
 import { useLesson } from "./use-lesson";
 import { useReading } from "./use-reading";
+import { useReview } from "./use-review";
 import { useSpeed } from "./use-speed";
 import { useSteps } from "./use-steps";
 
@@ -82,6 +84,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const lesson = useLesson(problem, lang, code, walking);
   const speed = useSpeed(problem, lang);
   const { fast } = speed;
+  const review = useReview(problem);
+  const { reviewed } = review;
   /** Asking for these before solving means the solve wasn't unaided. */
   const countHelp = () => void store.updateSession(slug, () => ({ usedHelp: true }));
   /** The line a question is asked under. */
@@ -89,7 +93,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   /** The reading whose steps were closed. The next one shows its steps again. */
   const [away, setAway] = useState(0);
   const wanted = Boolean(shown) && (!reading.read || reading.read.at !== away);
-  const showSteps = wanted && ai && !walking && !fast && !blank;
+  const showSteps = wanted && ai && !walking && !fast && !reviewed && !blank;
   /** The code was changed after it was checked, so what the check said may not be true any more. */
   const changedSince = check.checked !== "" && !sameCode(check.checked, code);
   const steps = useSteps(reading, showSteps, check.note?.kind === "failed", () => !check.passed && countHelp());
@@ -134,12 +138,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
     clearNote();
     const text = editor.current!.text();
     await time.save();
-    const status = await check.submit({ lang, code: text, durationS: time.read() ? Math.ceil(time.read() / 1000) : null, connected });
-    if (status === "accepted" || status === "failed") {
-      setWalking(false);
-      if (shown || status === "failed") void reading.start({ ...context(), code: text }, status === "failed" ? check.failing() : null, status === "accepted" ? "works" : "failed");
-    }
-    if (status !== "accepted") return;
+    const tried = await check.submit({ lang, code: text, durationS: time.read() ? Math.ceil(time.read() / 1000) : null, connected });
+    if (tried?.status === "accepted" || tried?.status === "failed") setWalking(false);
+    if (tried?.status === "failed") void reading.start({ ...context(), code: text }, check.failing(), "failed");
+    if (tried?.status !== "accepted") return;
+    if (ai) void review.start(tried, context(), connected);
     await time.reset();
     // The setting is on until it is turned off.
     if (ai && (await store.setting<boolean>(SETTINGS.autoNotes)) !== false) void writeNote({ ...context(), code: text });
@@ -180,6 +183,23 @@ export function Workspace({ problem, start, onLoad }: Props) {
   useEscape(steps.cards.length > 0, hideSteps);
   useEscape(fast !== null, closeSpeed);
   useEscape(check.note !== null, check.closeNote);
+  useEscape(reviewed !== null, review.close);
+
+  /** Redoing a problem starts without the old solution in sight. Looking at it, or at its review, counts as help. */
+  const redoing = row !== undefined && row.solved && !row.finished;
+  const reviewOld = (a: Attempt) => {
+    if (redoing) countHelp();
+    if (phone) setTab("code");
+    setWalking(false);
+    speed.close();
+    check.closeNote();
+    void review.start(a, context(), connected);
+  };
+  /** Undo brings back what was there. */
+  const useBetter = (better: string) => {
+    countHelp();
+    putIn(reviewed!.attempt.lang, better);
+  };
 
   const seeSpeed = () => {
     setWalking(false);
@@ -188,11 +208,14 @@ export function Workspace({ problem, start, onLoad }: Props) {
     void speed.start(context());
   };
 
-  /** Puts the code of an old try in the editor. Undo brings back what was there. */
-  const reuse = (a: Attempt) => {
+  /** Puts other code in the editor. Undo brings back what was there. */
+  const putIn = (itsLang: string, text: string) => {
     if (phone) setTab("code");
-    if (a.lang === lang) editor.current?.replaceAll(a.code);
-    else void store.saveDraft(slug, a.lang, a.code, Date.now()).then(() => load(a.lang, a.code, phone ? "code" : tab));
+    if (itsLang === lang) {
+      editor.current?.replaceAll(text);
+      editor.current?.element()?.focus({ preventScroll: true });
+    }
+    else void store.saveDraft(slug, itsLang, text, Date.now()).then(() => load(itsLang, text, phone ? "code" : tab));
   };
 
   const remove = async () => {
@@ -216,7 +239,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     changed: marked ? changed : [],
     look: steps.look ?? (check.note?.kind === "failed" && !changedSince ? (reading.wrongIn(check.note.code)?.line ?? null) : null),
     focus: steps.focus,
-    steps: steps.colors,
+    steps: reviewed?.review && !fast && reviewed.attempt.code === code ? changeColors(reviewed.review.changes) : steps.colors,
     held: steps.held,
     counts: (fast?.code === code && fast.runs[Math.min(size, fast.runs.length - 1)]?.counts) || null,
   });
@@ -275,7 +298,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             />
           </TabPanel>
           <TabPanel value="tries" className="min-h-0 flex-1 overflow-auto px-gutter pt-4 pb-6 outline-none">
-            <TriesPane attempts={row?.attempts ?? []} connected={connected} onUse={reuse} onSend={(id) => practice.send(id)} onRemove={remove} />
+            <TriesPane attempts={row?.attempts ?? []} connected={connected} hide={redoing} onLook={countHelp} onReview={ai ? reviewOld : null} onUse={(a) => putIn(a.lang, a.code)} onSend={(id) => practice.send(id)} onRemove={remove} />
           </TabPanel>
         </Tabs>
 
@@ -290,17 +313,23 @@ export function Workspace({ problem, start, onLoad }: Props) {
             state={ai && (
               <ReadState
                 reading={reading}
+                reviewedAt={review.seen?.code === code ? review.seen.at : null}
+                reviewing={reviewed !== null && !reviewed.review && !reviewed.error && reviewed.attempt.code === code}
                 blank={blank}
                 lines={lines}
                 walking={walking ? (lesson.taught && !lesson.taught.goals ? "when you ask" : "as you type") : null}
-                onRead={read}
+                onRead={() => {
+                  review.close();
+                  read();
+                }}
               />
             )}
             walking={walking}
             onWalk={walk}
-            steps={wanted}
+            steps={wanted && !reviewed}
             onSteps={ai && !walking ? (on) => {
               setAway(0);
+              if (on) review.close();
               setShown(on);
             } : null}
             asking={asking !== null}
@@ -313,7 +342,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             lang={lang}
             signature={problem.signature}
             prefs={prefs}
-            note={notePlace(check.note, fast, blank && !walking)}
+            note={notePlace(check.note, fast, reviewed !== null, blank && !walking)}
             dress={dress}
             cards={steps.cards}
             onChange={(text) => {
@@ -330,6 +359,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
               fast={fast}
               size={size}
               onSize={setSize}
+              reviewed={reviewed}
+              now={library?.now ?? 0}
+              onReview={(a) => void review.start(a, context(), connected)}
+              onCloseReview={review.close}
+              onUse={useBetter}
               onSpeed={seeSpeed}
               onCloseSpeed={closeSpeed}
               ai={ai}
@@ -372,6 +406,15 @@ export function Workspace({ problem, start, onLoad }: Props) {
       </div>
     </Screen>
   );
+}
+
+/** The colour of each of your lines that a review would change. */
+function changeColors(changes: Change[]) {
+  const colors: number[] = [];
+  changes.forEach((c, i) => {
+    for (let n = c.from; n <= c.to; n++) colors[n] ||= i + 1;
+  });
+  return Array.from(colors, (c) => c ?? 0);
 }
 
 /** The same object until something in it changes, so the editor isn't redrawn on every render. */

@@ -39,6 +39,9 @@ export interface Taught {
   /** The answer as it came, read again each time so that a new version of the app can still use it. */
   answer: string;
   at: number;
+  /** For a review: the other try it was compared with, and whether the better code was run and passed the examples. */
+  other?: number | null;
+  ran?: boolean;
 }
 
 export interface Setting {

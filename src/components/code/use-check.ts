@@ -7,7 +7,7 @@ import { LeetCodeError } from "@/lib/leetcode/error";
 import { runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
 import { sameCode } from "@/lib/teach/lines";
-import type { Attempt, AttemptStatus, Case, Problem, RunResult } from "@/lib/types";
+import type { Attempt, Case, Problem, RunResult } from "@/lib/types";
 
 /** What opens under a line after a check. */
 export type CheckNote =
@@ -135,9 +135,9 @@ export function useCheck(problem: Problem) {
     [problem, clear, examples, keep, say],
   );
 
-  /** Saves the try and gets it checked. Returns how it went, or null when it couldn't be saved. */
+  /** Saves the try and gets it checked. Returns it with how it went, or null when it couldn't be saved. */
   const submit = useCallback(
-    async ({ lang, code, durationS, connected }: Submission): Promise<AttemptStatus | null> => {
+    async ({ lang, code, durationS, connected }: Submission): Promise<Attempt | null> => {
       setBusy("submit");
       clear();
       latest.current.code = code;
@@ -152,15 +152,15 @@ export function useCheck(problem: Problem) {
 
         if (a.status === "accepted") {
           say({ kind: "solved", code, attempt: a });
-          return a.status;
+          return a;
         }
         if (a.status !== "failed") {
           say(a.status === "judging" ? { kind: "waiting", code } : { kind: "stopped", code, title: "Saved, but not checked.", detail: a.unsent });
-          return a.status;
+          return a;
         }
 
         say(tried && !tried.ok ? failedNote(problem, code, tried, true) : judgedNote(problem, code, a));
-        return a.status;
+        return a;
       } catch (error) {
         say({ kind: "stopped", code, title: "Something went wrong while saving.", detail: error instanceof Error ? error.message : String(error) });
         return null;
