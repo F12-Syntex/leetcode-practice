@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, useState } from "react";
 import { practice, SETTINGS, store, useApp, useSetting } from "@/components/shell/app-state";
 import { BarTitle, Screen } from "@/components/shell/screen";
 import { Button } from "@/components/ui/button";
@@ -17,8 +17,7 @@ import { clock, minutes } from "@/lib/format";
 import { htmlToText } from "@/lib/html";
 import { topicOf } from "@/lib/library";
 import { TARGET_MINUTES } from "@/lib/schedule";
-import type { Change } from "@/lib/teach/answers";
-import { sameCode } from "@/lib/teach/lines";
+import { movedLines, sameCode } from "@/lib/teach/lines";
 import type { Attempt, Problem } from "@/lib/types";
 import { AskBox } from "./ask-box";
 import { codeFor, type Start } from "./code-screen";
@@ -36,7 +35,9 @@ import { useCheck, type Check } from "./use-check";
 import { useCodingTime } from "./use-coding-time";
 import { useLesson } from "./use-lesson";
 import { useReading } from "./use-reading";
-import { useReview } from "./use-review";
+import { ReviewCard } from "./review-card";
+import type { Card } from "./margin";
+import { useReview, type Reviewed, type View } from "./use-review";
 import { useSpeed } from "./use-speed";
 import { useSteps } from "./use-steps";
 
@@ -142,7 +143,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     if (tried?.status === "accepted" || tried?.status === "failed") setWalking(false);
     if (tried?.status === "failed") void reading.start({ ...context(), code: text }, check.failing(), "failed");
     if (tried?.status !== "accepted") return;
-    if (ai) void review.start(tried, context(), connected);
+    if (ai) void review.start(tried, context(), connected, true);
     await time.reset();
     // The setting is on until it is turned off.
     if (ai && (await store.setting<boolean>(SETTINGS.autoNotes)) !== false) void writeNote({ ...context(), code: text });
@@ -193,7 +194,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     setWalking(false);
     speed.close();
     check.closeNote();
-    void review.start(a, context(), connected);
+    void review.start(a, context(), connected, a.lang === lang && a.code === code);
   };
   /** Undo brings back what was there. */
   const useBetter = (better: string) => {
@@ -229,6 +230,24 @@ export function Workspace({ problem, start, onLoad }: Props) {
     clear();
     editor.current?.replaceAll(starter);
   };
+  const reviewing = !fast && !walking && reviewed ? place(reviewed, code, review.at, review.view, (color) => (
+    <ReviewCard
+      reviewed={reviewed}
+      color={color}
+      at={review.at}
+      view={review.view}
+      now={library?.now ?? 0}
+      onAt={review.setAt}
+      onView={review.setView}
+      onClose={review.close}
+      onAgain={() => reviewOld(reviewed.attempt)}
+      onUse={useBetter}
+    />
+  )) : null;
+  const [showFrom, showTo] = reviewing?.lines ?? [0, 0];
+  useEffect(() => {
+    if (showFrom) editor.current?.show(showFrom, showTo);
+  }, [showFrom, showTo]);
   const busy = check.busy !== null;
   const lines = code.split("\n").length;
   const marked = !walking && ai && !blank && reading.read && (reading.changed.length > 0 || !reading.stale);
@@ -239,7 +258,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     changed: marked ? changed : [],
     look: steps.look ?? (check.note?.kind === "failed" && !changedSince ? (reading.wrongIn(check.note.code)?.line ?? null) : null),
     focus: steps.focus,
-    steps: reviewed?.review && !fast && reviewed.attempt.code === code ? changeColors(reviewed.review.changes) : steps.colors,
+    steps: reviewing?.colors ?? steps.colors,
     held: steps.held,
     counts: (fast?.code === code && fast.runs[Math.min(size, fast.runs.length - 1)]?.counts) || null,
   });
@@ -342,9 +361,9 @@ export function Workspace({ problem, start, onLoad }: Props) {
             lang={lang}
             signature={problem.signature}
             prefs={prefs}
-            note={notePlace(check.note, fast, reviewed !== null, blank && !walking)}
+            note={notePlace(check.note, fast, blank && !walking && !reviewed)}
             dress={dress}
-            cards={steps.cards}
+            cards={reviewing ? [reviewing.card] : steps.cards}
             onChange={(text) => {
               setCode(text);
               void store.saveDraft(slug, lang, text, Date.now());
@@ -359,11 +378,8 @@ export function Workspace({ problem, start, onLoad }: Props) {
               fast={fast}
               size={size}
               onSize={setSize}
-              reviewed={reviewed}
-              now={library?.now ?? 0}
-              onReview={(a) => void review.start(a, context(), connected)}
-              onCloseReview={review.close}
-              onUse={useBetter}
+              reviewing={reviewed !== null}
+              onReview={(a) => void review.start(a, context(), connected, true)}
               onSpeed={seeSpeed}
               onCloseSpeed={closeSpeed}
               ai={ai}
@@ -408,13 +424,23 @@ export function Workspace({ problem, start, onLoad }: Props) {
   );
 }
 
-/** The colour of each of your lines that a review would change. */
-function changeColors(changes: Change[]) {
+/** Where the review goes: beside the lines of the improvement that is shown, as they are numbered now. */
+function place({ attempt, inEditor, review }: Reviewed, code: string, at: number, view: View, draw: (color: number) => ReactNode): { card: Card; colors: number[]; lines: [number, number] | null } {
+  const moved = inEditor && review ? movedLines(attempt.code, code) : null;
   const colors: number[] = [];
-  changes.forEach((c, i) => {
-    for (let n = c.from; n <= c.to; n++) colors[n] ||= i + 1;
+  const all = (review?.changes ?? []).map((c, i) => {
+    const own = Array.from({ length: c.to - c.from + 1 }, (_, k) => moved?.get(c.from + k) ?? 0).filter(Boolean);
+    if (view === "improve" ? i === at : view === "code") own.forEach((n) => (colors[n] ||= i + 1));
+    return own;
   });
-  return Array.from(colors, (c) => c ?? 0);
+  const own = view === "improve" ? (all[at] ?? []) : [];
+  const lines: [number, number] | null = own.length ? [own[0], own.at(-1)!] : null;
+  const color = lines ? at + 1 : 0;
+  return {
+    card: { key: "review", line: lines?.[0] ?? 1, to: lines?.[1] ?? (inEditor ? code.trimEnd().split("\n").length : 1), color, fit: true, loose: !lines, under: true, node: draw(color) },
+    colors: Array.from(colors, (c) => c ?? 0),
+    lines,
+  };
 }
 
 /** The same object until something in it changes, so the editor isn't redrawn on every render. */

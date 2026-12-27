@@ -100,7 +100,8 @@ export function readPlay(answer: string): Play {
   const raw = json(answer);
   const phrases = list(raw.phrases)
     .map((p) => ({ text: text(p.text), say: text(p.say), picture: readPicture(p.picture) }))
-    .filter((p) => p.text && p.say);
+    // A whole sentence underlined says nothing about which word is meant.
+    .filter((p) => p.text && p.say && p.text.split(/\s+/).length <= 4);
   const t = object(raw.try);
   const answers = (Array.isArray(t.answers) ? t.answers : []).map((a) => (Array.isArray(a) ? a : [a]).map(id)).filter((a) => a.length);
   const puzzle = { ask: text(t.ask), picture: readPicture(t.picture), answers, why: text(t.why), nudge: text(t.nudge) };

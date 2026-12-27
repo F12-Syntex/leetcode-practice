@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } f
 import { bracketMatching, foldedRanges, foldGutter, foldKeymap, indentOnInput, indentRange, indentUnit, unfoldEffect } from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
 import { closeSearchPanel, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction, type Text } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Text } from "@codemirror/state";
 import {
   crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers,
   rectangularSelection, WidgetType, type DecorationSet,
@@ -31,6 +31,8 @@ export interface EditorHandle {
   closeFind: () => void;
   /** The line the cursor is on. */
   line: () => number;
+  /** Brings some lines into view. */
+  show: (from: number, to: number) => void;
   comment: () => void;
   /** Sets every line to the indent its place in the code calls for. */
   tidy: () => void;
@@ -133,9 +135,9 @@ const under = (place: typeof placeNote, side: number) => StateField.define<Decor
 const noteField = under(placeNote, 2);
 const askField = under(placeAsk, 1);
 
-const placeCards = StateEffect.define<{ line: number; host: HTMLElement }[]>();
+const placeCards = StateEffect.define<{ line: number; under: boolean; host: HTMLElement }[]>();
 
-/** Cards above their lines, for when there is no room beside them. */
+/** Cards above or under their lines, for when there is no room beside them. */
 const cardField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(marks, tr) {
@@ -143,7 +145,10 @@ const cardField = StateField.define<DecorationSet>({
     for (const e of tr.effects) {
       if (!e.is(placeCards)) continue;
       const { doc } = tr.state;
-      marks = Decoration.set(e.value.map(({ line, host }) => Decoration.widget({ widget: new NoteWidget(host), block: true, side: -1 }).range(doc.line(Math.max(1, Math.min(line, doc.lines))).from)), true);
+      marks = Decoration.set(e.value.map(({ line, under, host }) => {
+        const at = doc.line(Math.max(1, Math.min(line, doc.lines)));
+        return Decoration.widget({ widget: new NoteWidget(host), block: true, side: under ? 1 : -1 }).range(under ? at.to : at.from);
+      }), true);
     }
     return marks;
   },
@@ -296,7 +301,9 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     resized.observe(v.contentDOM.firstElementChild!);
     // On the page itself, because going over the code would otherwise draw everything again and again.
     const lit = (e: Event) => {
-      const step = e.type.endsWith("out") ? undefined : (e.target as Element).closest<HTMLElement>("[data-step]")?.dataset.step;
+      const on = e.type.endsWith("out") ? null : (e.target as Element).closest<HTMLElement>("[data-step]");
+      // The review only has one colour at a time, so there is nothing to pick out.
+      const step = on && !("still" in on.dataset) && !on.parentElement?.closest("[data-still]") ? on.dataset.step : undefined;
       if (step) v.dom.dataset.lit = step;
       else delete v.dom.dataset.lit;
     };
@@ -305,6 +312,8 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       const code = v.scrollDOM.querySelector<HTMLElement>(".cm-gutters")?.offsetWidth ?? 0;
       // The columns left of the code get wider with the counts, and notes start after them.
       box.current?.style.setProperty("--gutters", `${code}px`);
+      // Without the scrollbar, or a note would be too wide by just that and the code would scroll sideways.
+      box.current?.style.setProperty("--room", `${v.scrollDOM.clientWidth}px`);
       setBeside(besideCode(v, code, box.current?.clientWidth ?? 0));
     };
     fitRef.current = fit;
@@ -337,8 +346,8 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
   const counts = dress?.counts ?? null;
   useEffect(() => view.current?.dispatch({ effects: counting.current.reconfigure(countGutter(counts)) }), [counts]);
 
-  const inline = wide ? "" : cards.map((c) => `${c.key}:${c.line}`).join();
-  const hosts = useMemo(() => (inline ? inline.split(",").map((c) => ({ line: Number(c.slice(c.lastIndexOf(":") + 1)), host: newHost("cm-note") })) : []), [inline]);
+  const inline = wide ? "" : cards.map((c) => `${c.key}:${c.under ? -c.to : c.line}`).join();
+  const hosts = useMemo(() => (inline ? inline.split(",").map((c) => ({ line: Math.abs(Number(c.slice(c.lastIndexOf(":") + 1))), under: c.includes(":-"), host: newHost("cm-note") })) : []), [inline]);
   useEffect(() => {
     const v = view.current;
     v?.dispatch({ effects: placeCards.of(hosts) });
@@ -369,7 +378,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
   }, [askHost, askLine]);
 
   // Cards that come in above a note push it down, out of sight.
-  const reading = wide ? "" : (cards[0]?.key ?? "");
+  const reading = wide ? "" : (cards[0]?.under ? "" : (cards[0]?.key ?? ""));
   useEffect(() => {
     if (!reading || !host.isConnected) return;
     const timer = setTimeout(() => host.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
@@ -389,6 +398,12 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       find: () => view.current && openSearchPanel(view.current),
       closeFind: () => view.current && closeSearchPanel(view.current),
       line: () => (view.current ? view.current.state.doc.lineAt(view.current.state.selection.main.head).number : 1),
+      show: (from, to) => {
+        const v = view.current;
+        if (!v || from > v.state.doc.lines) return;
+        const [a, b] = [v.state.doc.line(from).from, v.state.doc.line(Math.min(to, v.state.doc.lines)).to];
+        v.dispatch({ effects: EditorView.scrollIntoView(EditorSelection.range(b, a), { y: "nearest", yMargin: 24 }) });
+      },
       comment: () => view.current && toggleComment(view.current),
       tidy: () => view.current && tidy(view.current),
       element: () => view.current?.contentDOM ?? null,
@@ -397,7 +412,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
 
   return (
     <>
-      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "100cqw", "--band": wide ? `calc(${beside - JOIN}px - var(--gutters))` : "calc(100% - 8px)" } as CSSProperties} className="isolate h-full min-h-0 overflow-hidden" />
+      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "var(--room)", "--line": wide && cards.length ? `calc(${beside - JOIN}px - var(--gutters))` : "100%", "--band": wide ? `calc(${beside - JOIN}px - var(--gutters))` : "calc(100% - 8px)" } as CSSProperties} className="isolate h-full min-h-0 overflow-hidden" />
       {find && createPortal(<FindBar view={find.view} found={find.found} />, find.host)}
       {note && createPortal(children, host)}
       {ask && createPortal(ask.box, askHost)}

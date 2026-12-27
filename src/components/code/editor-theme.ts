@@ -38,9 +38,11 @@ const theme = EditorView.theme({
     backgroundRepeat: "no-repeat",
     boxShadow: "inset 3px 0 0 var(--step)",
   },
-  ".cm-line.cm-step.cm-look": { "--step": "var(--app-mark-strong)", "--lit": "28%", backgroundColor: "transparent" },
-  ".cm-line.cm-step.cm-badLine": { "--step": "var(--app-bad)", "--lit": "24%", backgroundColor: "transparent" },
-  "[data-changed] & .cm-badLine": { backgroundColor: "transparent" },
+  ".cm-line.cm-step.cm-look": { "--step": "var(--app-mark-strong)", "--lit": "28%" },
+  ".cm-line.cm-step.cm-badLine": { "--step": "var(--app-bad)", "--lit": "24%" },
+  // A box round the same words, because a grey one muddies the colour behind it.
+  ".cm-step .cm-selectionMatch, .cm-look .cm-selectionMatch, .cm-badLine .cm-selectionMatch": { backgroundColor: "transparent", boxShadow: "inset 0 0 0 1px color-mix(in srgb, currentColor 32%, transparent)" },
+  "[data-changed] & .cm-badLine:not(.cm-step)": { "--fill": "transparent" },
   ".cm-join": { fill: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", transition: "d 200ms" },
   ".cm-card": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), var(--code-bg))", "--app-track": "var(--app-code)" },
   ".cm-tint": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", boxShadow: "inset 3px 0 0 var(--step)" },
@@ -50,14 +52,14 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--font-code)", fontVariantLigatures: "none", lineHeight: "1.65", containerType: "inline-size" },
   // As wide as the editor, not the code, so a long answer wraps and stays put when long lines are scrolled.
   // The flow root keeps the note's margins inside it, so the line numbers below stay level with their lines.
-  ".cm-note": { display: "flow-root", position: "sticky", left: "var(--gutters)", width: "calc(min(100cqw, var(--beside)) - var(--gutters) - 8px)", scrollMarginBottom: "48px" },
+  ".cm-note": { display: "flow-root", position: "sticky", left: "var(--gutters)", width: "calc(var(--beside, 100%) - var(--gutters) - 8px)", scrollMarginBottom: "48px" },
   // The steps beside the code. They scroll with it.
   ".cm-margin": { position: "absolute", top: "0", left: "var(--beside)", right: "12px", zIndex: "50" },
   ".cm-read": { boxShadow: "inset 2px 0 0 var(--app-edge)" },
   ".cm-unread": { boxShadow: "none", backgroundImage: "linear-gradient(var(--app-mark-strong) 55%, transparent 0)", backgroundSize: "2px 6px", backgroundRepeat: "repeat-y" },
   ".cm-back > *, .cm-back": { color: "var(--code-gutter)" },
   ".cm-back span": { color: "inherit !important", fontWeight: "inherit !important" },
-  ".cm-line.cm-look": { backgroundColor: "var(--app-mark)", boxShadow: "inset 2px 0 0 var(--app-mark-strong)" },
+  ".cm-line.cm-look:not(.cm-step)": { "--fill": "var(--app-mark)", boxShadow: "inset 2px 0 0 var(--app-mark-strong)" },
   ".cm-held": { marginLeft: "18px", display: "inline-flex", gap: "12px", fontFamily: "var(--font-sans)", fontSize: "13px", color: "var(--app-mute)", whiteSpace: "nowrap" },
   ".cm-held b": { fontFamily: "var(--font-code)", fontWeight: "600", color: "var(--app-fg)" },
   ".cm-look .cm-held, .cm-look .cm-held b": { color: "var(--app-mark-ink)" },
@@ -80,9 +82,12 @@ const theme = EditorView.theme({
   "@media (hover: none)": { ".cm-fold": { opacity: "1" } },
   ".cm-foldPlaceholder": { margin: "0 3px", padding: "0 6px", border: "none", borderRadius: "5px", backgroundColor: "var(--code-match)", color: "var(--code-punctuation)" },
 
-  ".cm-activeLine": { backgroundColor: "var(--code-line)" },
-  ".cm-activeLineGutter": { backgroundColor: "var(--code-line)", color: "var(--code-fg)" },
-  ".cm-badLine": { backgroundColor: "var(--app-bad-tint)", boxShadow: "inset 2px 0 0 var(--app-bad)" },
+  // The line you're on only gets a band when it has no colour of its own, and none of them run on behind the cards.
+  ".cm-activeLine": { backgroundColor: "transparent" },
+  ".cm-line.cm-activeLine:not(.cm-step, .cm-look, .cm-badLine)": { "--fill": "var(--code-line)" },
+  ".cm-line:not(.cm-step)": { backgroundImage: "linear-gradient(var(--fill, transparent) 0 0)", backgroundSize: "var(--line, 100%) 100%", backgroundRepeat: "no-repeat" },
+  ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--code-fg)" },
+  ".cm-line.cm-badLine:not(.cm-step)": { "--fill": "var(--app-bad-tint)", boxShadow: "inset 2px 0 0 var(--app-bad)" },
   ".cm-matchingBracket, &.cm-focused .cm-matchingBracket": { backgroundColor: "var(--code-match)", boxShadow: "inset 0 0 0 1px var(--code-guide-on)", borderRadius: "3px", outline: "none" },
   ".cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket": { backgroundColor: "transparent", color: "var(--app-bad)" },
   ".cm-selectionMatch": { backgroundColor: "var(--code-match)", borderRadius: "3px" },

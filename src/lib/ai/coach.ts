@@ -32,7 +32,7 @@ ${JSON_ONLY}
   "phrases": [{"text", "say", "picture"}],
   "try": {"ask", "picture", "answers", "why", "nudge"}
 }
-"phrases" are two to six bits of the problem text that need explaining. First every word that someone still learning may not know, such as "anagram" or "in-place", on its own. Then the rules people misread or skip. "text" is copied letter for letter from the problem, one to seven words, within one sentence. Leave out the examples and the follow-up. "say" explains it in one or two everyday sentences, with a tiny example. It says what the words mean and never hints at how to solve the problem. "picture" shows that example.
+"phrases" are one to five terms in the problem text that need explaining: words someone may not know or misread, such as "anagram" or "in-place". "text" is only the term itself, one to three words copied letter for letter from the problem, and never a whole rule or sentence. Leave out the examples and the follow-up. "say" explains it in one or two everyday sentences, with a tiny example. It says what the words mean and never hints at how to solve the problem. "picture" shows that example.
 "try" is one small puzzle that proves they understood the question: they tap things in the picture. "ask" says what to tap, such as "Tap the longest stretch without a repeat". If it uses a word that needs explaining, it says what the word means. Its first drawing is the one they tap. "answers" is every right set of taps, as a list of lists in the same form as "at", such as [[0, 1, 2], [1, 2, 3]]. Use an input that isn't one of the examples. "why" says why it is right, and "nudge" helps after a wrong try without giving it away.
 ${PICTURES}`,
 

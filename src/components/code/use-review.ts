@@ -11,9 +11,13 @@ import { sameCode } from "@/lib/teach/lines";
 import type { Attempt, Problem, RunResult } from "@/lib/types";
 import { askFor, messageOf } from "./ask-ai";
 
+export type View = "improve" | "code" | "good" | "compare";
+
 export interface Reviewed {
   /** The try it is about. */
   attempt: Attempt;
+  /** Its code was in the editor when the review was asked for, so the lines are there to point at. */
+  inEditor: boolean;
   review: Review | null;
   /** What it was compared with. */
   other: Attempt | null;
@@ -51,6 +55,9 @@ export function useReview(problem: Problem) {
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   /** The code reviewed last, for the line that says what was read. */
   const [seen, setSeen] = useState<{ code: string; at: number } | null>(null);
+  /** Which improvement is shown, and which part of the review. */
+  const [at, setAt] = useState(0);
+  const [view, setView] = useState<View>("improve");
   const stop = useRef<AbortController | null>(null);
 
   const close = useCallback(() => {
@@ -60,17 +67,20 @@ export function useReview(problem: Problem) {
   useEffect(() => () => stop.current?.abort(), []);
 
   const start = useCallback(
-    async (attempt: Attempt, context: Omit<CodeContext, "code" | "lang" | "verdict">, connected: boolean) => {
+    async (attempt: Attempt, context: Omit<CodeContext, "code" | "lang" | "verdict">, connected: boolean, inEditor: boolean) => {
       stop.current?.abort();
       const control = new AbortController();
       stop.current = control;
       const { code, lang } = attempt;
       const say = (r: Partial<Reviewed>) => {
         if (control.signal.aborted) return;
-        setReviewed({ attempt, review: null, other: null, ran: false, error: "", ...r });
-        if (r.review) setSeen({ code, at: Date.now() });
+        setReviewed({ attempt, inEditor, review: null, other: null, ran: false, error: "", ...r });
+        if (!r.review) return;
+        setSeen({ code, at: Date.now() });
+        setView(r.review.changes.length ? "improve" : r.review.good.length ? "good" : "compare");
       };
       say({});
+      setAt(0);
       try {
         const attempts = await store.attempts(slug);
         const kept = await store.review(slug, lang, code);
@@ -103,5 +113,5 @@ export function useReview(problem: Problem) {
     [slug, problem],
   );
 
-  return { reviewed, seen, start, close };
+  return { reviewed, seen, at, setAt, view, setView, start, close };
 }

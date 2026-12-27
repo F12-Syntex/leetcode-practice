@@ -41,12 +41,14 @@ interface LinesProps {
   label: string;
   /** The number of the first line. */
   first?: number;
+  /** Without line numbers there is more room for the code. */
+  bare?: boolean;
   /** The step colour of each line, by its place in the code. Zero for none. */
   colors?: number[];
 }
 
 /** Code with its line numbers, and a colour on the lines that belong to something. */
-export function CodeLines({ code, langSlug, label, first = 1, colors = [] }: LinesProps) {
+export function CodeLines({ code, langSlug, label, first = 1, bare, colors = [] }: LinesProps) {
   const lines: Piece[][] = [[]];
   for (const [text, classes] of usePieces(code, langSlug)) {
     text.split("\n").forEach((part, i) => {
@@ -58,8 +60,8 @@ export function CodeLines({ code, langSlug, label, first = 1, colors = [] }: Lin
     <pre tabIndex={0} aria-label={label} className="overflow-x-auto rounded-[9px] bg-(--code-bg) py-2 font-code text-[13px] leading-[1.6] text-(--code-fg) shadow-[inset_0_0_0_1px_var(--app-line)]">
       <code className="grid w-max min-w-full">
         {lines.map((pieces, i) => (
-          <span key={i} data-step={colors[i] || undefined} className={cx("flex pr-3", colors[i] > 0 && "cm-tint")}>
-            <span aria-hidden className="w-9 shrink-0 pr-3 text-right text-(--code-gutter) tabular-nums select-none">{first + i}</span>
+          <span key={i} data-step={colors[i] || undefined} className={cx("flex pr-3", bare && "pl-3", colors[i] > 0 && "cm-tint")}>
+            {!bare && <span aria-hidden className="w-9 shrink-0 pr-3 text-right text-(--code-gutter) tabular-nums select-none">{first + i}</span>}
             <span className="whitespace-pre">{pieces.length ? draw(pieces) : " "}</span>
           </span>
         ))}
