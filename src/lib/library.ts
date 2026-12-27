@@ -16,6 +16,10 @@ export interface Row {
   attempts: Attempt[];
   review: ReviewState;
   solved: boolean;
+  /** Solved and not due yet. A problem that is due counts as unfinished until it's solved again. */
+  finished: boolean;
+  /** Due for so long that it's a fresh start, not a late one. */
+  lapsed: boolean;
   /** Minutes the last solve took. */
   took: number | null;
   /** Whole days until it should be done again, below zero when late. */
@@ -42,8 +46,10 @@ export interface Step extends Listed {
 export interface Branch extends Topic {
   index: number;
   steps: Step[];
-  solved: number;
+  finished: number;
+  /** Solved before, but due again. */
   redo: number;
+  /** Every problem is finished. */
   done: boolean;
   /** The first topic that isn't done. */
   current: boolean;
@@ -54,15 +60,18 @@ export interface Library {
   /** Everything started, in no particular order. */
   rows: Row[];
   bySlug: Map<string, Row>;
-  /** Longest overdue first. */
+  /** What fell due lately, longest overdue first. Lapsed problems come back through the skill tree instead. */
   due: Row[];
   topics: TopicStat[];
   /** Up to three topics with the lowest scores, once there's enough to judge by. */
   weak: string[];
   tree: Branch[];
-  /** The next unsolved problem of the skill tree. */
+  /** The first unfinished problem of the skill tree: one that is new, unsolved or due again. */
   next: Listed | null;
 }
+
+/** After this many days overdue, a problem has lapsed. */
+const LAPSED_DAYS = 30;
 
 const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
 /** Days between two moments as a calendar counts them, so tomorrow is 1 even late at night. */
@@ -77,6 +86,8 @@ export function buildLibrary(problems: Problem[], attempts: Attempt[], notes: No
   const rows = problems.map((p): Row => {
     const own = (tries.get(p.slug) ?? []).sort((a, b) => a.submittedAt - b.submittedAt || a.id - b.id);
     const review = reviewState(own, p.difficulty, now);
+    const dueIn = review.dueAt === null ? null : daysBetween(now, review.dueAt);
+    const solved = review.solves.length > 0;
     const timed = review.solves.findLast((s) => s.durationS !== null);
     return {
       slug: p.slug,
@@ -86,15 +97,17 @@ export function buildLibrary(problems: Problem[], attempts: Attempt[], notes: No
       topic: topicOf(p),
       attempts: own,
       review,
-      solved: review.solves.length > 0,
+      solved,
+      finished: solved && dueIn !== null && dueIn > 0,
+      lapsed: dueIn !== null && dueIn < -LAPSED_DAYS,
       took: timed ? Math.max(1, Math.round(timed.durationS! / 60)) : null,
-      dueIn: review.dueAt === null ? null : daysBetween(now, review.dueAt),
+      dueIn,
       note: noteOf.get(p.slug) ?? "",
     };
   });
 
   const bySlug = new Map(rows.map((r) => [r.slug, r]));
-  const due = rows.filter((r) => r.dueIn !== null && r.dueIn <= 0).sort((a, b) => a.review.dueAt! - b.review.dueAt!);
+  const due = rows.filter((r) => r.dueIn !== null && r.dueIn <= 0 && !r.lapsed).sort((a, b) => a.review.dueAt! - b.review.dueAt!);
   const scores = scoreSkills(
     rows.map((r) => ({ difficulty: r.difficulty, skills: [{ slug: r.topic, name: r.topic }], review: r.review })),
   );
@@ -111,22 +124,21 @@ export function buildLibrary(problems: Problem[], attempts: Attempt[], notes: No
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const next = ROADMAP.find((p) => !bySlug.get(p.slug)?.solved) ?? null;
+  const next = ROADMAP.find((p) => !bySlug.get(p.slug)?.finished) ?? null;
   const tree = TOPICS.map((topic, index): Branch => {
     const steps = ROADMAP.filter((p) => p.topic === topic.name).map((p): Step => {
       const row = bySlug.get(p.slug) ?? null;
-      const late = row?.solved && row.dueIn !== null && row.dueIn <= 0;
-      const state = late ? "redo" : row?.solved ? "solved" : p === next ? "next" : row ? "started" : "new";
+      const state = row?.finished ? "solved" : p === next ? "next" : row?.solved ? "redo" : row ? "started" : "new";
       return { ...p, state, row };
     });
-    const solved = steps.filter((s) => s.row?.solved).length;
+    const finished = steps.filter((s) => s.row?.finished).length;
     return {
       ...topic,
       index,
       steps,
-      solved,
-      redo: steps.filter((s) => s.state === "redo").length,
-      done: solved === steps.length,
+      finished,
+      redo: steps.filter((s) => s.row?.solved && !s.row.finished).length,
+      done: finished === steps.length,
       current: topic.name === next?.topic,
     };
   });

@@ -10,6 +10,7 @@ import { Menu, MenuCheck, MenuChoices } from "@/components/ui/menu";
 import { SearchField, isTyping } from "@/components/ui/search-field";
 import { ago, minutes, redo } from "@/lib/format";
 import type { Library, Row } from "@/lib/library";
+import { ROADMAP } from "@/lib/roadmap";
 import { AddRow } from "./add-row";
 import { NoteCell } from "./note-cell";
 import { Cell, FormulaBar, RowNumber, Sheet, SkeletonRows, type Column, type Sort } from "./sheet";
@@ -31,6 +32,13 @@ const FIXED: Key[] = ["number", "title"];
 const LEVEL = { Easy: 0, Medium: 1, Hard: 2 };
 const NONE: Key[] = [];
 
+/** Late ones first, then lapsed ones in the order of the skill tree, then what comes later. */
+function turn(r: Row): number | null {
+  if (!r.lapsed) return r.dueIn;
+  const place = ROADMAP.findIndex((p) => p.slug === r.slug);
+  return ((place < 0 ? ROADMAP.length : place) + 1) / (ROADMAP.length + 2);
+}
+
 const VALUE: Record<Key, (r: Row) => number | string | null> = {
   number: (r) => Number(r.number) || null,
   title: (r) => r.title.toLowerCase(),
@@ -39,7 +47,7 @@ const VALUE: Record<Key, (r: Row) => number | string | null> = {
   tries: (r) => r.attempts.length,
   took: (r) => r.took,
   last: (r) => r.attempts.at(-1)?.submittedAt ?? null,
-  redo: (r) => r.review.dueAt,
+  redo: turn,
   note: (r) => r.note.toLowerCase() || null,
 };
 
@@ -226,14 +234,16 @@ function Content({ column, row, now, editing, onDone }: { column: Key; row: Row;
     case "last":
       return <span className="text-soft">{row.attempts.length ? ago(row.attempts.at(-1)!.submittedAt, now) : ""}</span>;
     case "redo":
-      return <Redo dueIn={row.dueIn} />;
+      return <Redo row={row} />;
     case "note":
       return <NoteCell key={String(editing)} row={row} editing={editing} onDone={onDone} onSave={(body) => void store.saveNote(row.slug, body, Date.now())} />;
   }
 }
 
 /** Gets redder as the day comes closer. */
-function Redo({ dueIn }: { dueIn: number | null }) {
+function Redo({ row: { dueIn, lapsed } }: { row: Row }) {
+  // "1417 days late" helps nobody. The Last try column says how long it's been.
+  if (lapsed) return <span className="text-soft">Due</span>;
   if (dueIn === null || dueIn >= 7) return redo(dueIn);
   const now = dueIn <= 0;
   const depth = now ? 14 : Math.round(12 - dueIn * 1.5);

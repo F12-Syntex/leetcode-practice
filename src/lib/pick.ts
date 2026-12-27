@@ -50,9 +50,10 @@ export function suggest(library: Library, typed: string): PickGroup[] {
     return groups.sort((a, b) => rank(a.items[0]) - rank(b.items[0]));
   }
 
-  const next = found.filter((p) => p.slug === library.next?.slug);
-  const weak = found.filter((p) => !next.includes(p) && library.weak.includes(p.topic));
-  const rest = found.filter((p) => !next.includes(p) && !weak.includes(p));
+  // The next one can be a problem to do again, which isn't among the new ones.
+  const next = library.next ? [{ ...library.next, started: library.bySlug.has(library.next.slug) }] : [];
+  const weak = found.filter((p) => p.slug !== library.next?.slug && library.weak.includes(p.topic));
+  const rest = found.filter((p) => p.slug !== library.next?.slug && !weak.includes(p));
   return [
     { label: "Next in your skill tree", items: next },
     { label: "Your weakest topics", items: weak },

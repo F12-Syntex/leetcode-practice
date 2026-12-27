@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { builtIn } from "@/lib/builtin";
 import { ago, clock, minutes, redo, slugFromLink } from "@/lib/format";
 import { buildLibrary } from "@/lib/library";
+import { suggest } from "@/lib/pick";
 import { ROADMAP } from "@/lib/roadmap";
 import { TOPICS, topicFromTags } from "@/lib/topics";
 import { attempt, DAY, NOW } from "./helpers";
@@ -28,7 +29,7 @@ it("works out what's due, what's weak and where you are in the tree", () => {
   expect(lib.bySlug.get("two-sum")).toMatchObject({ solved: true, took: 20, note: "n", topic: "Hashing" });
   expect(lib.bySlug.get("3sum")).toMatchObject({ solved: false, dueIn: null });
   expect(lib.topics.find((t) => t.name === "Binary search")).toMatchObject({ tries: 2, rate: 50, averageMinutes: 20 });
-  expect(lib.tree[4]).toMatchObject({ solved: 1, redo: 1 });
+  expect(lib.tree[4]).toMatchObject({ finished: 0, redo: 1, done: false });
   expect(lib.tree[0].steps.map((s) => s.state)).toEqual(["next", "new", "solved", "new", "new", "new"]);
   expect(lib.tree[1].steps.find((s) => s.slug === "3sum")?.state).toBe("started");
 });
@@ -38,6 +39,23 @@ it("finishes a topic when all its problems are solved", () => {
   const lib = buildLibrary(own.map((r) => ({ ...p("two-sum"), slug: r.slug })), own.map((r) => attempt(1, { slug: r.slug })), [], NOW);
   expect(lib.tree[0]).toMatchObject({ done: true, current: false });
   expect(lib.next?.topic).toBe("Two pointers");
+});
+
+it("treats a due problem as unfinished until it's solved again", () => {
+  const own = ROADMAP.filter((r) => r.topic === "Hashing");
+  const problems = own.map((r) => ({ ...p("two-sum"), slug: r.slug }));
+  const old = own.map((r) => attempt(1200, { slug: r.slug }));
+  const back = buildLibrary(problems, old, [], NOW);
+  expect(back.tree[0]).toMatchObject({ finished: 0, redo: 6, done: false, current: true });
+  expect(back.next?.slug).toBe(own[0].slug);
+  expect(back.bySlug.get(own[0].slug)).toMatchObject({ solved: true, finished: false, lapsed: true });
+  // Years late isn't late work, so it doesn't fill the count on the tab.
+  expect(back.due).toEqual([]);
+  expect(suggest(back, "")[0]).toMatchObject({ label: "Next in your skill tree", items: [{ slug: own[0].slug, started: true }] });
+
+  const again = buildLibrary(problems, [...old, attempt(0, { slug: own[0].slug })], [], NOW);
+  expect(again.tree[0]).toMatchObject({ finished: 1, redo: 5, done: false });
+  expect(again.next?.slug).toBe(own[1].slug);
 });
 
 it("gives problems outside the tree a topic", () => {

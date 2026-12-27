@@ -73,4 +73,6 @@ Solving a problem writes its note, unless that's turned off. `src/lib/auto-note.
 
 ## Skill tree
 
-`src/lib/topics.ts` has the topics and `roadmap.ts` the problems in each. The order loosely follows the NeetCode roadmap. Nothing is locked, and a topic is done when all its listed problems are solved.
+`src/lib/topics.ts` has the topics and `roadmap.ts` the problems in each. The order loosely follows the NeetCode roadmap. Nothing is locked, and a topic is done when all its listed problems are finished.
+
+A problem is finished once it's solved, until it's due again. From then it counts as unfinished: its topic isn't done, and Next leads back to it in the order of the tree. A problem more than 30 days late has lapsed. It stays unfinished, but leaves the count on the Problems tab, so coming back after a long break doesn't start with a pile of late work.

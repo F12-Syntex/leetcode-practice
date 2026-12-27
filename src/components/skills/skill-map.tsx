@@ -6,7 +6,7 @@ import { cx } from "@/components/ui/cx";
 import { ArrowLeftIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CornersOutIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { usePhone } from "@/components/ui/use-media";
 import { isTyping } from "@/components/ui/search-field";
-import { ago, redo } from "@/lib/format";
+import { ago } from "@/lib/format";
 import type { Branch, Library, Step, StepState } from "@/lib/library";
 import { EDGES, elbow, inside, onTopic, pathTo, stepSpots, TOPIC, U, wholeTree, WORLD, zoomed, type View } from "./map-layout";
 import { useCamera } from "./use-camera";
@@ -214,7 +214,7 @@ const Tree = memo(function Tree({ tree, open, route, intro, onEnter, onLeave, on
 
 const MARK: Record<StepState, string> = {
   solved: "bg-accent",
-  redo: "bg-bad",
+  redo: "bg-edge",
   next: "shadow-[inset_0_0_0_2px_var(--app-accent)]",
   started: "bg-edge",
   new: "bg-empty",
@@ -255,12 +255,12 @@ function Node({ branch: b, intro, open, hidden, dim, onPress, onPoint }: NodePro
         {b.current && !open && <span aria-hidden className="pointer-events-none absolute inset-0 animate-[ripple_2.4s_ease-out_infinite] rounded-pop shadow-[0_0_0_3px_var(--app-accent)] motion-reduce:hidden" />}
         <span className="font-semibold tracking-[-0.015em] whitespace-nowrap">{b.name}</span>
         <span className={cx("text-small whitespace-nowrap", b.done ? "opacity-90" : "text-mute")}>
-          {b.solved} of {b.steps.length} solved
-          {b.redo > 0 && <span className={cx("ml-[7px] font-medium", !b.done && "text-bad")}>{b.redo} to redo</span>}
+          {b.finished} of {b.steps.length} done
+          {b.redo > 0 && <span className="ml-[7px]">{b.redo} to redo</span>}
         </span>
         <span aria-hidden className="flex gap-1 self-end">
           {b.steps.map((s) => (
-            <i key={s.slug} className={cx("h-3 max-w-[34px] flex-1 rounded-[4px]", b.done ? (s.state === "redo" ? "bg-bad" : "bg-on-accent") : MARK[s.state])} />
+            <i key={s.slug} className={cx("h-3 max-w-[34px] flex-1 rounded-[4px]", b.done ? "bg-on-accent" : MARK[s.state])} />
           ))}
         </span>
       </button>
@@ -277,9 +277,8 @@ function Node({ branch: b, intro, open, hidden, dim, onPress, onPoint }: NodePro
   );
 }
 
-function describe({ state, row, difficulty }: Step, now: number): string {
-  if (state === "redo") return `Redo ${redo(row!.dueIn).toLowerCase()}`;
-  if (state === "solved") return `${difficulty}, solved ${ago(row!.review.lastSolvedAt!, now).toLowerCase()}`;
+function describe({ row, difficulty }: Step, now: number): string {
+  if (row?.solved) return `${difficulty}, ${row.finished ? "" : "do it again, last "}solved ${ago(row.review.lastSolvedAt!, now).toLowerCase()}`;
   return row ? `${difficulty}, not solved yet` : difficulty;
 }
 
@@ -287,7 +286,7 @@ function describe({ state, row, difficulty }: Step, now: number): string {
 function Inside({ branch: b, library, phone }: { branch: Branch; library: Library; phone: boolean }) {
   const spots = useMemo(() => stepSpots(b, phone), [b, phone]);
   const stat = library.topics.find((t) => t.name === b.name);
-  const nextHere = b.steps.find((s) => !s.row?.solved)?.slug;
+  const nextHere = b.steps.find((s) => !s.row?.finished)?.slug;
   return (
     <div className="absolute" style={{ left: b.x * U, top: b.y * U }}>
       {!phone && (
@@ -297,8 +296,8 @@ function Inside({ branch: b, library, phone }: { branch: Branch; library: Librar
               key={s.slug}
               d={elbow(TOPIC.w * U, 1.5 * U, spots[i].x * U, (spots[i].y + 1) * U, 6 * U)}
               fill="none"
-              stroke={s.row?.solved ? "var(--app-accent)" : "var(--app-edge)"}
-              strokeWidth={s.row?.solved ? 3 : 2}
+              stroke={s.row?.finished ? "var(--app-accent)" : "var(--app-edge)"}
+              strokeWidth={s.row?.finished ? 3 : 2}
             />
           ))}
         </svg>
@@ -329,13 +328,13 @@ function Inside({ branch: b, library, phone }: { branch: Branch; library: Librar
                 <span
                   className={cx(
                     "row-span-2 grid size-7 place-items-center self-center rounded-full text-small font-semibold tabular-nums",
-                    s.state === "redo" ? "bg-bad-tint text-bad" : s.state === "solved" ? "bg-accent text-on-accent" : next ? "bg-tint text-accent" : "bg-track text-mute",
+                    s.state === "solved" ? "bg-accent text-on-accent" : next ? "bg-tint text-accent" : "bg-track text-mute",
                   )}
                 >
                   {s.state === "solved" ? <CheckIcon size={12} weight="bold" /> : i + 1}
                 </span>
                 <span className="self-end truncate font-semibold">{s.title}</span>
-                <span className={cx("text-small", s.state === "redo" ? "text-bad" : "text-mute")}>{describe(s, library.now)}</span>
+                <span className="text-small text-mute">{describe(s, library.now)}</span>
               </Link>
             </li>
           );
