@@ -38,7 +38,8 @@ export interface Lesson {
 
 export interface Reading {
   says: string;
-  steps: { from: number; to: number; name: string; does: string; picture: PicturePlan }[];
+  /** A step can go round others, as a loop does. `lines` are the ones that are only its own. */
+  steps: { from: number; to: number; lines: number[]; name: string; does: string; picture: PicturePlan }[];
   wrong: { line: number; ask: string; when: string; tell: string } | null;
 }
 
@@ -58,7 +59,7 @@ export interface Verdict {
   say: string;
 }
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 const object = (v: unknown): Raw => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Raw) : {});
 const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(object) : []);
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -112,16 +113,13 @@ export function readLesson(answer: string): Lesson {
 export function readReading(answer: string, lines: number): Reading {
   const raw = json(answer);
   const inside = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= lines;
-  let last = 0;
-  const steps = list(raw.steps)
+  const found = list(raw.steps)
     .filter((s) => inside(s.from) && inside(s.to) && s.from <= s.to && text(s.does))
-    .sort((a, b) => (a.from as number) - (b.from as number))
-    .flatMap((s) => {
-      const from = Math.max(s.from as number, last + 1);
-      if (from > (s.to as number)) return [];
-      last = s.to as number;
-      return [{ from, to: last, name: text(s.name) || `Line ${from}`, does: text(s.does), picture: readPicture(s.picture) }];
-    });
+    .map((s) => ({ from: s.from as number, to: s.to as number, name: text(s.name) || `Line ${s.from}`, does: text(s.does), picture: readPicture(s.picture) }))
+    .sort((a, b) => a.from - b.from || b.to - a.to);
+  // A line in several steps belongs to the smallest, which says the most about it.
+  const owner = Array.from({ length: lines + 1 }, (_, n) => found.filter((s) => n >= s.from && n <= s.to).reduce<(typeof found)[number] | null>((a, s) => (a && a.to - a.from < s.to - s.from ? a : s), null));
+  const steps = found.map((s) => ({ ...s, lines: owner.flatMap((o, n) => (o === s ? [n] : [])) })).filter((s) => s.lines.length);
   need(steps.length, `No step named lines from 1 to ${lines}.`);
   const w = object(raw.wrong);
   const wrong = inside(w.line) && text(w.ask) ? { line: w.line, ask: text(w.ask), when: text(w.when).replace(/^=\s*/, ""), tell: text(w.tell) } : null;

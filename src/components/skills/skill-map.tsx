@@ -213,7 +213,7 @@ const Tree = memo(function Tree({ tree, open, route, intro, onEnter, onLeave, on
 });
 
 const MARK: Record<StepState, string> = {
-  solved: "bg-accent",
+  solved: "bg-ok",
   redo: "bg-edge",
   next: "shadow-[inset_0_0_0_2px_var(--app-accent)]",
   started: "bg-edge",
@@ -328,7 +328,7 @@ function Inside({ branch: b, library, phone }: { branch: Branch; library: Librar
                 <span
                   className={cx(
                     "row-span-2 grid size-7 place-items-center self-center rounded-full text-small font-semibold tabular-nums",
-                    s.state === "solved" ? "bg-accent text-on-accent" : next ? "bg-tint text-accent" : "bg-track text-mute",
+                    s.state === "solved" ? "bg-ok-tint text-ok" : next ? "bg-tint text-accent" : "bg-track text-mute",
                   )}
                 >
                   {s.state === "solved" ? <CheckIcon size={12} weight="bold" /> : i + 1}

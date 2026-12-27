@@ -10,7 +10,7 @@
   --window-buttons: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --app-bg: light-dark(#fff, #1b1b1b);
   --app-frame: light-dark(#ececec, #121212);
-  --app-pop: light-dark(#fff, #242424);
+  --app-pop: light-dark(#fff, #2b2b2b);
   --app-glass: light-dark(#ffffffe0, #2a2a2ae6);
   --app-fg: light-dark(#1a1a1a, #ededed);
   --app-soft: light-dark(#424242, #c6c6c6);
@@ -31,13 +31,26 @@
   --app-tint: light-dark(#e8e8e8, #333);
   --app-shade: light-dark(#0003, #0009);
   --app-ring: light-dark(#0002, #fff3);
-  --app-ok: light-dark(#2e2e2e, #e6e6e6);
-  --app-ok-tint: light-dark(#ebebeb, #323232);
+  /* Results only: green passed, red failed or broke, amber waits or needs you. Never on buttons, tabs or backgrounds. */
+  --app-ok: light-dark(#1a7540, #6fd39a);
+  --app-ok-tint: light-dark(#e3f4e9, #1b3325);
+  --app-warn: light-dark(#8a5300, #ffbd59);
+  --app-warn-tint: light-dark(#fff1d6, #3a2b10);
+  --app-warn-mark: light-dark(#e09100, #ffa116);
   --app-bad: light-dark(#c0342b, #ff8b80);
   --app-bad-tint: light-dark(#fcefee, #382120);
   --app-on-bad: light-dark(#fff, #2a0d0a);
-  --app-note: light-dark(#f3f3f3, #242424);
-  /* The amber of the logo. It marks what to look at, and nothing else. */
+  --app-note: light-dark(#f3f3f3, #262626);
+  --app-code: light-dark(#00000010, #ffffff17);
+  /* A colour for each step of your code, on its lines and its card. None of them is a result colour. */
+  --app-step-1: light-dark(#2563b8, #7ab0ff);
+  --app-step-2: light-dark(#b23a83, #f28bc6);
+  --app-step-3: light-dark(#0b7285, #5fd0e0);
+  --app-step-4: light-dark(#7a45b8, #c09cf5);
+  --app-step-5: light-dark(#586779, #a9b6c6);
+  --app-step-6: light-dark(#4a4fc4, #9aa0ff);
+  --app-on-step: light-dark(#fff, #161616);
+  /* The amber of the logo. It marks what to look at. */
   --app-mark: light-dark(#ffe6b0, #5a3b08);
   --app-mark-ink: light-dark(#3d2600, #ffe6b8);
   --app-mark-strong: light-dark(#f59300, #ffa116);
@@ -94,6 +107,9 @@
   --color-ring: var(--app-ring);
   --color-ok: var(--app-ok);
   --color-ok-tint: var(--app-ok-tint);
+  --color-warn: var(--app-warn);
+  --color-warn-tint: var(--app-warn-tint);
+  --color-warn-mark: var(--app-warn-mark);
   --color-bad: var(--app-bad);
   --color-bad-tint: var(--app-bad-tint);
   --color-on-bad: var(--app-on-bad);
@@ -130,7 +146,7 @@
   --shadow-tile: 0 0 0 1px light-dark(#cfcfcf, #424242), 0 1px 2px light-dark(#0000000d, #0004);
   --shadow-lift: 0 0 0 2px var(--app-accent), 0 12px 24px -10px light-dark(#00000050, #000c);
   --shadow-thumb: 0 0 0 1px light-dark(#0000000d, #ffffff0d), 0 1px 3px light-dark(#00000022, #0006);
-  --shadow-float: 0 0 0 1px light-dark(#00000017, #ffffff1c), 0 2px 4px light-dark(#0000000a, #0003),
+  --shadow-float: 0 0 0 1px light-dark(#00000024, #ffffff33), 0 2px 4px light-dark(#0000000a, #0003),
     0 16px 40px -8px light-dark(#00000033, #000c);
 
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -279,15 +295,15 @@
   }
 }
 
-/* Words in the problem that open a picture. */
+/* Words in the problem that can be explained. */
 @utility phrase {
   border-radius: 4px;
-  font-weight: 600;
+  font-weight: inherit;
   text-align: inherit;
-  text-decoration: underline 2px var(--app-mark-strong);
+  text-decoration: underline dotted 2px var(--app-mark-strong);
   text-underline-offset: 4px;
   &:hover,
-  &[aria-pressed="true"] {
+  &[aria-expanded="true"] {
     background: var(--app-mark);
     color: var(--app-mark-ink);
   }

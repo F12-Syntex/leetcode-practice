@@ -9,7 +9,8 @@ import type { Lesson, Part } from "@/lib/teach/answers";
 import { changedLines } from "@/lib/teach/lines";
 import { draw, isLive, type Picture as Drawings } from "@/lib/teach/picture";
 import { momentFor } from "@/lib/teach/progress";
-import { Thinking } from "./note-box";
+import { CloseButton, Thinking } from "./note-box";
+import { Words } from "./words";
 import { Picture } from "./picture";
 import { Times } from "./times";
 import type { LessonState } from "./use-lesson";
@@ -61,11 +62,11 @@ export function Stage(p: Props) {
       <div className="sticky top-0 z-10 flex h-12 items-center gap-3 bg-head pr-2 pl-8 max-md:pl-gutter">
         <div aria-hidden className="flex gap-1.5">
           {(parts.length ? parts : Array.from({ length: 5 })).map((_, i) => (
-            <i key={i} className={cx("h-1 w-[22px] rounded-full transition-colors", taught ? (i === at ? "bg-mark-strong" : i < at ? "bg-edge" : "bg-active") : i < p.state.written ? "bg-edge" : "bg-active")} />
+            <i key={i} className={cx("h-1 w-[22px] rounded-full transition-colors", taught ? (i === at ? "bg-mark-strong" : i < at ? "bg-ok" : "bg-active") : i < p.state.written ? "bg-edge" : "bg-active")} />
           ))}
         </div>
         <span className="min-w-0 flex-1 truncate font-medium text-mute">{part ? `Part ${at + 1} of ${parts.length}, ${part.name.charAt(0).toLowerCase()}${part.name.slice(1)}` : ""}</span>
-        <Button look="quiet" onClick={p.onLeave}>Leave</Button>
+        <CloseButton what="the walkthrough" onClick={p.onLeave} className="size-8" />
       </div>
       <div className="grid max-w-[700px] grid-cols-[minmax(0,1fr)] justify-items-start gap-4 px-8 pt-10 pb-16 text-title leading-[1.55] max-md:px-gutter max-md:pt-3 max-md:pb-6">
         {!taught || !place ? (
@@ -160,7 +161,7 @@ function PartView({ state, heading, part, before, trace, skipped, isDone, onBack
   return (
     <>
       {skipped > 0 && <p className="text-body text-mute">Your code already does the first {skipped === 1 ? "part" : `${skipped} parts`}, so this starts at the next one.</p>}
-      <Title ref={heading}>{part.ask}</Title>
+      <Title ref={heading}><Words>{part.ask}</Words></Title>
       <Film part={part} trace={trace} answered={answered} />
       <div className="grid w-full max-w-[440px] gap-2">
         {part.options.map((o, i) => {
@@ -174,27 +175,27 @@ function PartView({ state, heading, part, before, trace, skipped, isDone, onBack
               onClick={() => setTried([...tried, i])}
               className={cx(
                 "flex min-h-11 items-center gap-2.5 rounded-[14px] px-4 py-2 text-left font-medium transition-colors",
-                answered ? "bg-mark text-mark-ink" : no ? "text-mute line-through" : "bg-control shadow-control hover:bg-hover",
+                answered ? "bg-ok-tint text-ok" : no ? "text-mute line-through" : "bg-control shadow-control hover:bg-hover",
               )}
             >
               {answered && <CheckIcon size={16} className="shrink-0" />}
-              {no && <XIcon size={16} className="shrink-0" />}
-              {o.text}
+              {no && <XIcon size={16} className="shrink-0 text-bad" />}
+              <span><Words>{o.text}</Words></span>
             </button>
           );
         })}
       </div>
       <p aria-live="polite" className={cx("max-w-[62ch] text-pretty", !answered && last === undefined && "hidden")}>
-        {answered ? part.why : last !== undefined && part.options[last].wrong}
+        <Words>{answered ? part.why : last !== undefined ? part.options[last].wrong : ""}</Words>
       </p>
       {answered ? (
         <div className="grid w-full justify-items-start gap-3 border-t border-line pt-4">
           <h3 className="font-semibold">{isDone ? "Your code does this" : "Now write it"}</h3>
-          {!isDone && <p className="max-w-[62ch] text-pretty">{part.write}</p>}
+          {!isDone && <p className="max-w-[62ch] text-pretty"><Words>{part.write}</Words></p>}
           <Progress state={state} isDone={isDone} blank={blank} onCheck={onCheck} />
           {!isDone && hints.slice(0, hint).map(({ label, h }) =>
             label === HINTS[0] ? (
-              <p key={label} className="max-w-[62ch] text-pretty">{h}</p>
+              <p key={label} className="max-w-[62ch] text-pretty"><Words>{h}</Words></p>
             ) : label === HINTS[1] ? (
               hint < hints.length && <Code key={label}>{h}</Code>
             ) : (
@@ -225,7 +226,7 @@ function Progress({ state, isDone, blank, onCheck }: { state: LessonState; isDon
   if (isDone) {
     return (
       <p role="status" className="flex items-center gap-2 font-medium">
-        <CheckIcon size={16} className="text-mark-strong" />
+        <CheckIcon size={16} className="text-ok" />
         {state.say ? "The AI read it, and this part is done." : "It ran, and this part works."}
       </p>
     );
@@ -237,7 +238,7 @@ function Progress({ state, isDone, blank, onCheck }: { state: LessonState; isDon
     <div className="grid justify-items-start gap-2">
       <p role="status" className="flex max-w-[62ch] gap-2 text-mute">
         <EyeIcon size={16} className="mt-1 shrink-0" />
-        <span className={cx("text-pretty", state.say && !state.checking && "text-fg")}>{text}</span>
+        <span className={cx("text-pretty", state.say && !state.checking && "text-fg")}><Words>{text}</Words></span>
       </p>
       {!blank && !state.checking && (state.looked || !runs) && !state.say && (
         <Button size="sm" onClick={onCheck}>{runs ? "I did it another way, check it" : "Check it"}</Button>
@@ -297,12 +298,12 @@ function End({ lesson, already, finished, heading, onGo, ...p }: Props & { lesso
   return (
     <>
       <Title ref={heading}>{already ? "Your code already does every part" : "You built it"}</Title>
-      <p className="max-w-[62ch] text-pretty">{lesson.idea}</p>
+      <p className="max-w-[62ch] text-pretty"><Words>{lesson.idea}</Words></p>
       <ol className="grid gap-1.5">
         {lesson.parts.map((part, i) => (
           <li key={part.name}>
             <button type="button" onClick={() => onGo(i)} className="flex items-center gap-2 rounded-md text-left text-soft hover:text-fg">
-              <CheckIcon size={16} className="shrink-0 text-mark-strong" />
+              <CheckIcon size={16} className="shrink-0 text-ok" />
               {part.name}
             </button>
           </li>

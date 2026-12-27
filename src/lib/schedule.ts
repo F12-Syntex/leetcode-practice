@@ -2,8 +2,8 @@ import type { Attempt, Difficulty } from "./types";
 
 export const DAY = 86_400_000;
 
-/** Minutes a comfortable solve takes. Slower than this counts as hard work. */
-export const TARGET_MINUTES: Record<Difficulty, number> = { Easy: 15, Medium: 30, Hard: 50 };
+/** Minutes of writing code in a comfortable solve. Slower than this counts as hard work. */
+export const TARGET_MINUTES: Record<Difficulty, number> = { Easy: 8, Medium: 15, Hard: 25 };
 
 export type Grade = "easy" | "good" | "hard";
 

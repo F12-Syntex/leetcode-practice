@@ -5,21 +5,31 @@ import { practice } from "@/components/shell/app-state";
 import { ArrowUpRightIcon } from "@/components/ui/icons";
 import { Dot } from "@/components/ui/marks";
 import type { CodeContext } from "@/lib/ai/help";
+import { edges, wordsIn } from "@/lib/glossary";
+import { htmlToText } from "@/lib/html";
 import { LeetCodeError } from "@/lib/leetcode/error";
 import { topicOf } from "@/lib/library";
 import { describeInput } from "@/lib/run/cases";
+import { readPicture } from "@/lib/teach/picture";
 import type { Problem, RunResult } from "@/lib/types";
-import { PlayBox, usePlay } from "./play";
+import { PlayBox, usePlay, WordBox, type Explained } from "./play";
 import { ProblemText } from "./problem-text";
 
 export function ProblemPane({ problem, result, context }: { problem: Problem; result: RunResult | null; context: () => CodeContext }) {
   const state = usePlay(problem, context);
-  const phrases = useMemo(() => state.play?.phrases.map((p) => p.text), [state.play]);
+  // Words with a meaning of their own are there from the start. The AI adds what is particular to this problem.
+  const words = useMemo<Explained[]>(() => {
+    const own = (state.play?.phrases ?? []).map((p) => ({ ...p, find: p.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+") }));
+    return [...wordsIn(htmlToText(problem.content)).map((w) => ({ ...w, find: edges(w.find), picture: readPicture(w.picture) })), ...own];
+  }, [state.play, problem.content]);
+  const phrases = useMemo(() => words.map((w) => w.find), [words]);
   const [phrase, setPhrase] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const onPhrase = useCallback((i: number) => setPhrase((now) => (now === i ? null : i)), []);
+
+  const closePhrase = useCallback(() => setPhrase(null), []);
 
   const getFull = async () => {
     setLoading(true);
@@ -45,7 +55,9 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
           <ArrowUpRightIcon size={16} />
         </a>
       </p>
-      <ProblemText html={problem.content} phrases={phrases} open={phrase} onPhrase={onPhrase} />
+      <ProblemText html={problem.content} phrases={phrases} open={phrase} onPhrase={onPhrase}>
+        {phrase !== null && words[phrase] && <WordBox key={phrase} word={words[phrase]} onClose={closePhrase} />}
+      </ProblemText>
       {problem.source === "builtin" && (
         <p className="mt-2 text-mute">
           This is a short version.{" "}
@@ -56,7 +68,7 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
         </p>
       )}
 
-      <PlayBox state={state} phrase={phrase} />
+      <PlayBox state={state} />
 
       {problem.cases.length > 0 && <Examples problem={problem} result={result} />}
     </>

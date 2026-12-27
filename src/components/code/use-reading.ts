@@ -6,7 +6,7 @@ import type { CodeContext } from "@/lib/ai/help";
 import { runsHere, traceHere } from "@/lib/run";
 import type { Trace } from "@/lib/run/moments";
 import { readReading, type Reading } from "@/lib/teach/answers";
-import { changedLines, sameCode } from "@/lib/teach/lines";
+import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest } from "@/lib/teach/progress";
 import type { Case, Problem } from "@/lib/types";
 import { askFor, messageOf } from "./ask-ai";
@@ -90,7 +90,9 @@ export function useReading(problem: Problem, lang: string, code: string) {
   );
 
   const changed = useMemo(() => (read && read.code !== code ? changedLines(read.code, code) : []), [read, code]);
+  /** Where the lines that were read are now, by their old numbers. Null while nothing changed. */
+  const moved = useMemo(() => (read && read.code !== code ? movedLines(read.code, code) : null), [read, code]);
   const stale = read !== null && !sameCode(read.code, code);
-  return { read, changed, stale, start, ...doing };
+  return { read, changed, moved, stale, start, ...doing };
 }
 export type ReadingState = ReturnType<typeof useReading>;

@@ -6,11 +6,11 @@ const dueIn = (state: ReturnType<typeof reviewState>, from: number) => (state.du
 
 describe("gradeSolve", () => {
   it("grades on tries, pace and help", () => {
-    expect(gradeSolve("Medium", 0, 15 * 60, false)).toBe("easy");
-    expect(gradeSolve("Medium", 0, 28 * 60, false)).toBe("good");
-    expect(gradeSolve("Medium", 1, 15 * 60, false)).toBe("good");
-    expect(gradeSolve("Medium", 0, 50 * 60, false)).toBe("hard");
-    expect(gradeSolve("Medium", 3, 15 * 60, false)).toBe("hard");
+    expect(gradeSolve("Medium", 0, 8 * 60, false)).toBe("easy");
+    expect(gradeSolve("Medium", 0, 14 * 60, false)).toBe("good");
+    expect(gradeSolve("Medium", 1, 8 * 60, false)).toBe("good");
+    expect(gradeSolve("Medium", 0, 25 * 60, false)).toBe("hard");
+    expect(gradeSolve("Medium", 3, 8 * 60, false)).toBe("hard");
     expect(gradeSolve("Medium", 0, 5 * 60, true)).toBe("hard");
   });
   it("doesn't guess a pace for imported attempts", () => {
@@ -29,14 +29,14 @@ describe("reviewState", () => {
   });
   it("waits longer after an easier solve", () => {
     const first = (minutes: number) => dueIn(reviewState([attempt(0, { durationS: minutes * 60 })], "Medium", NOW), NOW);
-    expect([first(10), first(28), first(60)]).toEqual([14, 7, 3]);
+    expect([first(5), first(14), first(30)]).toEqual([14, 7, 3]);
   });
   it("grows the gap after an on-time review", () => {
-    const s = reviewState([attempt(7, { durationS: 28 * 60 }), attempt(0, { durationS: 28 * 60 })], "Medium", NOW);
+    const s = reviewState([attempt(7, { durationS: 14 * 60 }), attempt(0, { durationS: 14 * 60 })], "Medium", NOW);
     expect(dueIn(s, NOW)).toBe(15);
   });
   it("ignores order, and repeat submissions in one sitting", () => {
-    const a = attempt(2, { durationS: 28 * 60 });
+    const a = attempt(2, { durationS: 14 * 60 });
     const again = attempt(1.99, { durationS: 60 });
     expect(reviewState([again, a], "Medium", NOW)).toEqual(reviewState([a], "Medium", NOW) && {
       ...reviewState([a], "Medium", NOW), lastAttemptAt: again.submittedAt,
@@ -48,7 +48,7 @@ describe("reviewState", () => {
     expect(s.solves).toMatchObject([{ grade: "hard", failedTries: 3 }]);
   });
   it("recalls fully at first and 90% on the due date", () => {
-    const solved = attempt(7, { durationS: 28 * 60 });
+    const solved = attempt(7, { durationS: 14 * 60 });
     expect(reviewState([solved], "Medium", solved.submittedAt).recall).toBe(1);
     expect(reviewState([solved], "Medium", NOW).recall).toBeCloseTo(0.9);
   });

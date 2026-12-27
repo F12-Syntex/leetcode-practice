@@ -68,7 +68,7 @@ function One(p: One) {
 
 const TONE: Record<Tone, string> = {
   on: "bg-mark text-mark-ink",
-  good: "bg-accent text-on-accent",
+  good: "bg-ok-tint text-ok shadow-[inset_0_0_0_1.5px_var(--app-ok)]",
   bad: "bg-bad-tint text-bad shadow-[inset_0_0_0_1.5px_var(--app-bad)]",
   dim: "text-mute line-through decoration-edge",
 };
@@ -133,7 +133,7 @@ function Bars({ d, large, taps }: One) {
         const bar = (
           <>
             <span
-              className={cx("block w-full rounded-t-[5px] rounded-b-[2px] transition-[height,background-color]", picked || tone === "on" ? "bg-mark-strong" : tone === "good" ? "bg-accent" : tone === "bad" ? "bg-bad" : tone === "dim" ? "bg-track" : "bg-edge")}
+              className={cx("block w-full rounded-t-[5px] rounded-b-[2px] transition-[height,background-color]", picked || tone === "on" ? "bg-mark-strong" : tone === "good" ? "bg-ok" : tone === "bad" ? "bg-bad" : tone === "dim" ? "bg-track" : "bg-edge")}
               style={{ height: Math.max(3, (Math.abs(Number(c.text)) / most) * tall) }}
             />
             <span className="mt-1 font-mono text-small">{c.text}</span>
@@ -214,12 +214,12 @@ function Chain({ d, large, taps }: One) {
 
 const FILL: Record<Tone | "plain", string> = {
   on: "fill-mark stroke-mark-strong",
-  good: "fill-accent stroke-accent",
+  good: "fill-ok-tint stroke-ok",
   bad: "fill-bad-tint stroke-bad",
   dim: "fill-bg stroke-line",
   plain: "fill-bg stroke-edge",
 };
-const INK: Record<Tone | "plain", string> = { on: "fill-mark-ink", good: "fill-on-accent", bad: "fill-bad", dim: "fill-mute", plain: "fill-fg" };
+const INK: Record<Tone | "plain", string> = { on: "fill-mark-ink", good: "fill-ok", bad: "fill-bad", dim: "fill-mute", plain: "fill-fg" };
 
 function Tappable({ id, label, taps, children }: { id: string; label: string; taps?: Taps; children: ReactNode }) {
   if (!taps) return <g>{children}</g>;
@@ -324,7 +324,7 @@ function Sketch({ d, large }: One) {
         if (s.shape === "circle") return <g key={i}><ellipse cx={middle.x} cy={middle.y} rx={Math.abs(s.w / 2)} ry={Math.abs(s.h / 2)} strokeWidth="0.4" className={FILL[tone]} />{words(middle.x, middle.y)}</g>;
         return (
           <g key={i}>
-            <line x1={s.x} y1={s.y} x2={s.x + s.w} y2={s.y + s.h} strokeWidth="0.5" className={tone === "bad" ? "stroke-bad" : tone === "on" ? "stroke-mark-strong" : "stroke-mute"} markerEnd={s.shape === "arrow" ? `url(#${head})` : undefined} />
+            <line x1={s.x} y1={s.y} x2={s.x + s.w} y2={s.y + s.h} strokeWidth="0.5" className={tone === "bad" ? "stroke-bad" : tone === "good" ? "stroke-ok" : tone === "on" ? "stroke-mark-strong" : "stroke-mute"} markerEnd={s.shape === "arrow" ? `url(#${head})` : undefined} />
             {words(middle.x, middle.y - 3)}
           </g>
         );

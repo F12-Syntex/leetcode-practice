@@ -32,7 +32,7 @@ export function countFound(state: EditorState): Found {
 const FIELD = "h-7 w-full min-w-0 flex-1 rounded-[7px] bg-track px-2.5 font-mono text-small text-fg shadow-[inset_0_0_0_1px_var(--app-line)] outline-none focus:shadow-focus";
 const ACTION = "h-7 shrink-0 rounded-full px-2.5 text-small font-medium text-soft transition-colors hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-45";
 
-/** Find and replace, over the top corner of the code. */
+/** Find and replace, in the corner above the code. The code moves down for it, so nothing is covered. */
 export function FindBar({ view, found }: { view: EditorView; found: Found }) {
   const input = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState(false);

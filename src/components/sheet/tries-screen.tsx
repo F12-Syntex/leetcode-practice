@@ -100,8 +100,8 @@ export function TriesScreen() {
 export const RESULT_COLOR: Record<Attempt["status"], string> = {
   accepted: "text-ok",
   failed: "text-bad",
-  judging: "text-mute",
-  unchecked: "text-mute",
+  judging: "text-warn",
+  unchecked: "text-warn",
 };
 
 /** "Accepted" is LeetCode's word, so a try only the examples checked says so. */

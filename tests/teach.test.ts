@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readLesson, readPlay, readReading, readSpeed, readVerdict, Unusable } from "@/lib/teach/answers";
 import { draw } from "@/lib/teach/picture";
-import { changedLines, sameCode } from "@/lib/teach/lines";
+import { changedLines, movedLines, sameCode } from "@/lib/teach/lines";
 import { digest, goalsOf, momentFor, partsDone } from "@/lib/teach/progress";
 import { builtIn } from "@/lib/builtin";
 import { trace } from "@/lib/run/trace";
@@ -64,9 +64,14 @@ it("turns away answers that can't be used, and says why", () => {
 
 it("keeps steps inside the code and apart from each other", () => {
   const r = readReading(JSON.stringify({ says: "x", steps: [{ from: 3, to: 5, does: "b" }, { from: 1, to: 3, name: "A", does: "a" }, { from: 6, to: 99, does: "c" }], wrong: { line: 40, ask: "?" } }), 6);
-  expect(r.steps.map((s) => [s.from, s.to])).toEqual([[1, 3], [4, 5]]);
+  expect(r.steps.map((s) => s.lines)).toEqual([[1, 2], [3, 4, 5]]);
   expect(r.wrong).toBeNull();
   expect(() => readReading('{"steps": []}', 6)).toThrow(Unusable);
+});
+
+it("gives a loop only the lines that no step inside it has", () => {
+  const steps = [{ from: 4, to: 8, name: "Loop", does: "a" }, { from: 5, to: 6, does: "b" }, { from: 9, to: 9, does: "c" }, { from: 9, to: 9, does: "d" }];
+  expect(readReading(JSON.stringify({ steps }), 9).steps.map((s) => s.lines)).toEqual([[4, 7, 8], [5, 6], [9]]);
 });
 
 it("reads the smaller answers", () => {
@@ -80,6 +85,7 @@ it("finds the lines that changed", () => {
   expect(changedLines("a\nb", "a\nB")).toEqual([2]);
   expect(changedLines("", "a\n\nb")).toEqual([1, 3]);
   expect(sameCode("a = 1", "a=1\n")).toBe(true);
+  expect([...movedLines("a\nb\nc", "x\na\nB\n  c")]).toEqual([[1, 2], [3, 4]]);
 });
 
 it("tells the AI only what changed on each line", () => {

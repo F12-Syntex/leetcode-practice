@@ -41,12 +41,6 @@ export function notePlace(check: CheckNote | null, fast: Fast | null, blank: boo
 /** The one note in the editor: what a check found, how fast the code is, or where to start. */
 export function EditorNote(p: Props) {
   const { check, fast } = p;
-  const close = (
-    <NoteAction quiet onClick={p.onClose}>
-      Got it
-    </NoteAction>
-  );
-
   if (fast) return <SpeedPanel fast={fast} at={p.size} onAt={p.onSize} onClose={p.onCloseSpeed} onAgain={p.onSpeed} />;
 
   if (!check) {
@@ -61,7 +55,7 @@ export function EditorNote(p: Props) {
 
   if (check.kind === "stopped" || check.kind === "failed") {
     return (
-      <NoteBox title={check.title} tone="bad" actions={close}>
+      <NoteBox title={check.title} tone={check.kind === "stopped" && !check.broke ? "warn" : "bad"} onClose={p.onClose}>
         {check.detail && <Pre>{check.detail}</Pre>}
       </NoteBox>
     );
@@ -69,7 +63,7 @@ export function EditorNote(p: Props) {
 
   if (check.kind === "waiting") {
     return (
-      <NoteBox title="LeetCode is still checking it." actions={close}>
+      <NoteBox title="LeetCode is still checking it." tone="warn" onClose={p.onClose}>
         <p>The try is saved. Press Sync on the Tries screen later to collect the verdict.</p>
       </NoteBox>
     );
@@ -81,11 +75,11 @@ export function EditorNote(p: Props) {
     <NoteBox
       title={attempt.checkedBy === "leetcode" ? "Accepted by LeetCode." : "It passes the examples."}
       tone="good"
+      onClose={p.onClose}
       actions={
         <>
           {p.ai && <NoteAction onClick={p.onSpeed}>See how fast it is</NoteAction>}
           {p.next && <NoteAction onClick={p.onNext}>Next: {p.next.title}</NoteAction>}
-          {close}
         </>
       }
     >

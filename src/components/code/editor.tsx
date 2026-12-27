@@ -4,7 +4,7 @@ import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, c
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from "@codemirror/commands";
 import { bracketMatching, foldedRanges, foldGutter, foldKeymap, indentOnInput, indentRange, indentUnit, unfoldEffect } from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
+import { closeSearchPanel, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import {
   crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers,
@@ -13,7 +13,8 @@ import {
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { look } from "./editor-theme";
+import { JOIN, look } from "./editor-theme";
+import { useEscape } from "@/components/ui/use-escape";
 import { countFound, FindBar, type Found } from "./find-bar";
 import { countGutter, dressed, dressField, type Dress } from "./editor-dress";
 import { canTidy, isParsed, languageSupport } from "./languages";
@@ -26,6 +27,7 @@ export interface EditorHandle {
   replaceLines: (from: number, to: number, code: string) => void;
   replaceAll: (code: string) => void;
   find: () => void;
+  closeFind: () => void;
   comment: () => void;
   /** Sets every line to the indent its place in the code calls for. */
   tidy: () => void;
@@ -123,16 +125,18 @@ const cardField = StateField.define<DecorationSet>({
 
 /** The narrowest a card can be, and the room that is nice to have between it and the code. */
 const CARD = 290;
-const [NEAR, ROOM, FAR] = [24, 76, 100];
+const [NEAR, ROOM] = [16, 76];
+/** Very short code still gets this much. */
+const LEAST = 520;
 
 /** How far from the left the cards can start without covering any code. Null when they have to go above their lines. */
 function besideCode(v: EditorView, code: number, width: number): number | null {
   const longest = v.state.doc.toString().split("\n").reduce((n, l) => Math.max(n, l.length), 0) * v.defaultCharacterWidth;
-  const start = Math.max(code + longest, Math.min(width * 0.64, 660) - NEAR);
-  if (width - start - NEAR < CARD) return null;
+  const start = code + longest + JOIN;
+  const most = width - CARD - 12;
+  if (start + NEAR > most) return null;
   // Values are written after the lines, so there is more room between when it can be spared.
-  const near = Math.min(start + ROOM, width - CARD - 12);
-  return Math.round(Math.min(start + FAR, Math.max(width - CARD - 60, near), Math.max(660, near)));
+  return Math.round(Math.min(most, Math.max(start + ROOM, LEAST)));
 }
 
 const newHost = (name: string) => Object.assign(document.createElement("div"), { className: name });
@@ -252,6 +256,13 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
     const resized = new ResizeObserver(measure);
     resized.observe(host);
     resized.observe(v.contentDOM.firstElementChild!);
+    // On the page itself, because going over the code would otherwise draw everything again and again.
+    const lit = (e: Event) => {
+      const step = e.type.endsWith("out") ? undefined : (e.target as Element).closest<HTMLElement>("[data-step]")?.dataset.step;
+      if (step) v.dom.dataset.lit = step;
+      else delete v.dom.dataset.lit;
+    };
+    for (const e of ["pointerover", "pointerout", "focusin", "focusout"]) v.dom.addEventListener(e, lit);
     const fit = () => {
       const code = v.scrollDOM.querySelector<HTMLElement>(".cm-gutters")?.offsetWidth ?? 0;
       // The columns left of the code get wider with the counts, and notes start after them.
@@ -298,6 +309,8 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
     return () => resized.disconnect();
   }, [hosts]);
 
+  useEscape(find !== null, () => find && closeSearchPanel(find.view));
+
   const line = note?.line;
   const bad = note?.bad ?? false;
   useEffect(() => {
@@ -320,6 +333,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
       },
       replaceAll: all,
       find: () => view.current && openSearchPanel(view.current),
+      closeFind: () => view.current && closeSearchPanel(view.current),
       comment: () => view.current && toggleComment(view.current),
       tidy: () => view.current && tidy(view.current),
       element: () => view.current?.contentDOM ?? null,
@@ -328,7 +342,7 @@ export function Editor({ ref, initial, lang, prefs, note, children, dress, cards
 
   return (
     <>
-      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "100cqw" } as CSSProperties} className="h-full min-h-0 overflow-hidden" />
+      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "100cqw", "--band": wide ? `calc(${beside - JOIN}px - var(--gutters))` : "calc(100% - 8px)" } as CSSProperties} className="isolate h-full min-h-0 overflow-hidden" />
       {find && createPortal(<FindBar view={find.view} found={find.found} />, find.host)}
       {note && createPortal(children, host)}
       {wide ? <Margin view={view} host={margin} cards={cards} placeRef={placeMargin} /> : cards.map((c, i) => hosts[i] && createPortal(c.node, hosts[i].host, c.key))}

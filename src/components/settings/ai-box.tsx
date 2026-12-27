@@ -18,7 +18,7 @@ export function AiBox(props: BoxProps) {
   const ready = status?.ai;
 
   return (
-    <Box {...props} title="AI help" icon={<LightbulbIcon size={18} />} state={!status ? "" : ready ? "Key saved" : "Needs a key"}>
+    <Box {...props} title="AI help" icon={<LightbulbIcon size={18} />} ready={Boolean(ready)} state={!status ? "" : ready ? "Key saved" : "Needs a key"}>
       <p className="text-mute">
         Hints, explanations and reviews from the model you pick. A failed submission is looked at too. The problem and your code go to OpenRouter and the company behind the model, and OpenRouter charges your account.
       </p>

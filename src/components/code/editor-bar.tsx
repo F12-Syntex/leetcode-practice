@@ -47,10 +47,13 @@ export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs,
     return el ?? true;
   };
 
+  /** Find is in the same corner, so only one of them is open. */
+  const closeFind = () => editor.current?.closeFind();
+
   return (
     <div className="@container flex items-center gap-0.5 border-b border-line px-1">
       {languages.length > 1 ? (
-        <Menu quiet align="start" label={<span className="text-fg">{langName}</span>} name={`Language: ${langName}`}>
+        <Menu quiet align="start" onOpen={closeFind} label={<span className="text-fg">{langName}</span>} name={`Language: ${langName}`}>
           <MenuChoices value={lang} onChange={onLanguage} choices={languages} />
         </Menu>
       ) : (
@@ -75,7 +78,7 @@ export function EditorBar({ editor, lang, languages, prefs, onLanguage, onPrefs,
         </IconButton>
         <CopyButton text={() => editor.current?.text() ?? ""} />
       </div>
-      <Menu quiet label={<TextAaIcon size={16} />} name="Editor options" focusAfter={focusAfter}>
+      <Menu quiet onOpen={closeFind} label={<TextAaIcon size={16} />} name="Editor options" focusAfter={focusAfter}>
         <MenuGroup label="Text size">
           <MenuChoices value={String(prefs.size)} onChange={(v) => onPrefs({ ...prefs, size: Number(v) })} choices={SIZES} />
         </MenuGroup>

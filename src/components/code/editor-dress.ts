@@ -10,7 +10,9 @@ export interface Dress {
   /** The line to look at. */
   look: number | null;
   /** The lines in focus. The rest step back. */
-  focus: [number, number] | null;
+  focus: number[] | null;
+  /** The colour of the step each line belongs to, by line number. Zero for none. */
+  steps: number[];
   held: Held[];
   /** How often each line ran, by line number. */
   counts: number[] | null;
@@ -49,7 +51,8 @@ function decorate(d: Dress, doc: Text): DecorationSet {
   d.read.forEach((n) => on(n, "cm-read"));
   d.changed.forEach((n) => on(n, "cm-unread"));
   if (d.look) on(d.look, "cm-look");
-  if (d.focus) for (let n = 1; n <= doc.lines; n++) if (n < d.focus[0] || n > d.focus[1]) on(n, "cm-back");
+  if (d.focus) for (let n = 1; n <= doc.lines; n++) if (!d.focus.includes(n)) on(n, "cm-back");
+  d.steps.forEach((color, n) => color && n <= doc.lines && marks.push(Decoration.line({ class: "cm-step", attributes: { "data-step": String(color) } }).range(doc.line(n).from)));
   for (const h of d.held) if (h.line >= 1 && h.line <= doc.lines) marks.push(Decoration.widget({ widget: new HeldWidget(h), side: 1 }).range(doc.line(h.line).to));
   return Decoration.set(marks, true);
 }

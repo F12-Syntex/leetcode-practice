@@ -32,8 +32,8 @@ ${JSON_ONLY}
   "phrases": [{"text", "say", "picture"}],
   "try": {"ask", "picture", "answers", "why", "nudge"}
 }
-"phrases" are the two to five bits of the problem text that people misread or skip, such as a rule or a limit. "text" is copied letter for letter from the problem, two to seven words, within one sentence. "say" explains it in one or two sentences. "picture" shows it with values from an example.
-"try" is one small puzzle that proves they understood the question: they tap things in the picture. "ask" says what to tap, such as "Tap the longest stretch without a repeat". Its first drawing is the one they tap. "answers" is every right set of taps, as a list of lists in the same form as "at", such as [[0, 1, 2], [1, 2, 3]]. Use an input that isn't one of the examples. "why" says why it is right, and "nudge" helps after a wrong try without giving it away.
+"phrases" are two to six bits of the problem text that need explaining. First every word that someone still learning may not know, such as "anagram" or "in-place", on its own. Then the rules people misread or skip. "text" is copied letter for letter from the problem, one to seven words, within one sentence. Leave out the examples and the follow-up. "say" explains it in one or two everyday sentences, with a tiny example. It says what the words mean and never hints at how to solve the problem. "picture" shows that example.
+"try" is one small puzzle that proves they understood the question: they tap things in the picture. "ask" says what to tap, such as "Tap the longest stretch without a repeat". If it uses a word that needs explaining, it says what the word means. Its first drawing is the one they tap. "answers" is every right set of taps, as a list of lists in the same form as "at", such as [[0, 1, 2], [1, 2, 3]]. Use an input that isn't one of the examples. "why" says why it is right, and "nudge" helps after a wrong try without giving it away.
 ${PICTURES}`,
 
   lesson: `Teach them to write the best solution themselves, one part at a time, starting from the empty function. Go for the standard approach with the best time complexity.
@@ -73,7 +73,7 @@ ${JSON_ONLY}
   "steps": [{"from", "to", "name", "does", "picture"}],
   "wrong": null
 }
-Use two to six steps, in the order of the lines, without overlaps. "from" and "to" are line numbers. "name" is two to five words. "does" is one short sentence in everyday words about what those lines are for, not a reading of the syntax. "picture" shows what the step works with.
+Use two to six steps, in the order of the lines. "from" and "to" are line numbers. Each step gets its own colour on its lines, so together the steps cover every line that does something. For a loop with steps of its own inside, the step for the loop is only about going round, and the lines inside belong to the inner steps. "name" is two to five words. "does" is one short sentence in everyday words about what those lines are for, not a reading of the syntax. "picture" shows what the step works with.
 Describe what the code does, not what it should do. Don't suggest anything else.
 If the verdict says the code failed, or it crashes, "wrong" is {"line", "ask", "when", "tell"} for the first mistake that explains it:
 - "line" is the line to look at. "when" is an expression that is true at the moment it goes wrong, such as "left > seen.get(c)", or "".

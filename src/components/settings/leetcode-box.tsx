@@ -30,7 +30,7 @@ export function LeetCodeBox(props: BoxProps) {
 
   const state = status?.leetcode;
   return (
-    <Box {...props} title="LeetCode" icon={<PlugsIcon size={18} />} state={!status ? "" : state === "ready" ? "Connected" : state === "closed" ? "No tab open" : "Not connected"}>
+    <Box {...props} title="LeetCode" icon={<PlugsIcon size={18} />} ready={state === "ready"} state={!status ? "" : state === "ready" ? "Connected" : state === "closed" ? "No tab open" : "Not connected"}>
       {state === "ready" && (
         <>
           <p className="text-mute">Through your open LeetCode tab. Submit sends your code under your account, and Sync on the Tries page brings back what you did on the site.</p>

@@ -19,7 +19,28 @@ const highlight = HighlightStyle.define([
 const NUMBERS = 2.9;
 const FOLDS = 1.3;
 
+/** The room between the code and the steps, where each one is joined to its lines. */
+export const JOIN = 32;
+
+/** Pointing at a step or at its lines lights up both. */
+const steps = Object.fromEntries(
+  [1, 2, 3, 4, 5, 6].flatMap((n) => [
+    [`[data-step="${n}"]`, { "--step": `var(--app-step-${n})` }],
+    [`&[data-lit="${n}"] [data-step="${n}"]`, { "--lit": "26%" }],
+  ]),
+);
+
 const theme = EditorView.theme({
+  ...steps,
+  ".cm-line.cm-step": {
+    backgroundImage: "linear-gradient(color-mix(in srgb, var(--step) var(--lit, 12%), transparent) 0 0)",
+    backgroundSize: "var(--band) 100%",
+    backgroundRepeat: "no-repeat",
+    boxShadow: "inset 3px 0 0 var(--step)",
+  },
+  ".cm-join": { fill: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", transition: "d 200ms" },
+  ".cm-card": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), var(--code-bg))", "--app-track": "var(--app-code)" },
+  ".cm-number": { backgroundColor: "var(--step)", color: "var(--app-on-step)" },
   "&": { height: "100%", fontSize: "var(--code-size)", backgroundColor: "var(--code-bg)", color: "var(--code-fg)" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--font-code)", fontVariantLigatures: "none", lineHeight: "1.65", containerType: "inline-size" },
@@ -67,7 +88,7 @@ const theme = EditorView.theme({
 
   // Find sits over the corner of the code, so opening it never pushes the lines down.
   ".cm-panels": { backgroundColor: "transparent", color: "inherit" },
-  ".cm-panels.cm-panels-top": { position: "absolute", top: "8px", right: "16px", left: "auto", border: "none", zIndex: "250" },
+  ".cm-panels.cm-panels-top": { padding: "8px 16px 0", display: "flex", justifyContent: "flex-end", border: "none" },
 
   ".cm-tooltip": { backgroundColor: "var(--app-pop)", color: "var(--app-fg)", border: "none", borderRadius: "9px", boxShadow: "var(--shadow-float)", overflow: "hidden" },
   ".cm-tooltip.cm-tooltip-lint": { fontFamily: "var(--font-sans)", fontSize: "13px" },

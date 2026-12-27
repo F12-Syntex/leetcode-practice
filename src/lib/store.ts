@@ -11,7 +11,8 @@ export interface NewAttempt {
   lang: string;
   code: string;
   submittedAt: number;
-  durationS: number;
+  /** Null when no code was written here, such as code that was only pasted or loaded. */
+  durationS: number | null;
   usedHelp: boolean;
 }
 

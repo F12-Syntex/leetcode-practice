@@ -20,15 +20,16 @@ interface MenuProps {
   on?: boolean;
   quiet?: boolean;
   align?: "start" | "end";
+  onOpen?: () => void;
   /** Where the focus goes once it closes. True is the button. */
   focusAfter?: () => HTMLElement | boolean;
   children: ReactNode;
 }
 
 /** A button that opens a menu. */
-export function Menu({ label, name, icon, on, quiet, align = "end", focusAfter, children }: MenuProps) {
+export function Menu({ label, name, icon, on, quiet, align = "end", onOpen, focusAfter, children }: MenuProps) {
   return (
-    <Base.Root modal={false}>
+    <Base.Root modal={false} onOpenChange={(open) => open && onOpen?.()}>
       <Base.Trigger aria-label={name} className={buttonClass(quiet ? "quiet" : "plain", "md", cx(on && "text-accent shadow-[inset_0_0_0_1px_var(--app-accent)]"))}>
         {icon}
         {label}

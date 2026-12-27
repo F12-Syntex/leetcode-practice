@@ -9,7 +9,7 @@ import type { Attempt, AttemptStatus, Case, Problem, RunResult } from "@/lib/typ
 
 /** What opens under a line after a check. */
 export type CheckNote =
-  | { kind: "stopped"; code: string; line: number | null; title: string; detail: string }
+  | { kind: "stopped"; code: string; line: number | null; title: string; detail: string; /** The code broke, and not the checking of it. */ broke: boolean }
   | {
       kind: "failed";
       code: string;
@@ -23,7 +23,7 @@ export type CheckNote =
 interface Submission {
   lang: string;
   code: string;
-  durationS: number;
+  durationS: number | null;
   connected: boolean;
 }
 
@@ -64,7 +64,7 @@ export function useCheck(problem: Problem) {
     async (lang: string, code: string, connected: boolean): Promise<RunResult | null> => {
       if (runsHere(problem, lang)) return runHere(problem, code);
       const stop = (title: string, detail: string) => {
-        setNote({ kind: "stopped", code, line: null, title, detail });
+        setNote({ kind: "stopped", code, line: null, title, detail, broke: false });
         return null;
       };
       if (!connected) {
@@ -87,7 +87,7 @@ export function useCheck(problem: Problem) {
       clear();
       const r = await examples(lang, code, connected);
       keep(r, null);
-      if (r?.error) setNote({ kind: "stopped", code, line: r.line, ...wrong(r) });
+      if (r?.error) setNote({ kind: "stopped", code, line: r.line, ...wrong(r), broke: true });
       setBusy(null);
       return r;
     },
@@ -112,7 +112,7 @@ export function useCheck(problem: Problem) {
           return a.status;
         }
         if (a.status !== "failed") {
-          setNote(a.status === "judging" ? { kind: "waiting", code } : { kind: "stopped", code, line: null, title: "Saved, but not checked.", detail: a.unsent });
+          setNote(a.status === "judging" ? { kind: "waiting", code } : { kind: "stopped", code, line: null, title: "Saved, but not checked.", detail: a.unsent, broke: false });
           return a.status;
         }
 
@@ -126,7 +126,7 @@ export function useCheck(problem: Problem) {
         });
         return a.status;
       } catch (error) {
-        setNote({ kind: "stopped", code, line: null, title: "Something went wrong while saving.", detail: error instanceof Error ? error.message : String(error) });
+        setNote({ kind: "stopped", code, line: null, title: "Something went wrong while saving.", detail: error instanceof Error ? error.message : String(error), broke: true });
         return null;
       } finally {
         setBusy(null);
@@ -158,9 +158,9 @@ export function useCheck(problem: Problem) {
   }, [problem]);
 
   return useMemo(() => {
-    const summary = (): { text: string; tone: "ok" | "bad" | "plain" } => {
+    const summary = (): { text: string; tone: "ok" | "bad" | "wait" | "plain" } => {
       if (busy === "submit") return { text: "Checking", tone: "plain" };
-      if (attempt?.status === "judging") return { text: "Waiting for LeetCode", tone: "plain" };
+      if (attempt?.status === "judging") return { text: "Waiting for LeetCode", tone: "wait" };
       if (attempt?.checkedBy === "leetcode") {
         const tests = attempt.passed !== null && attempt.total ? ` ${attempt.passed} of ${attempt.total}` : "";
         return attempt.status === "accepted" ? { text: "Accepted", tone: "ok" } : { text: `${attempt.verdict}${tests}`, tone: "bad" };

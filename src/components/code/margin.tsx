@@ -1,22 +1,33 @@
 "use client";
 
-import type { EditorView } from "@codemirror/view";
+import { BlockType, type EditorView } from "@codemirror/view";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { JOIN } from "./editor-theme";
 
-/** Something that belongs to a line: beside it when there is room, above it when there isn't. */
+/** Something that belongs to some lines: beside them when there is room, above them when there isn't. */
 export interface Card {
   key: string;
+  /** The first stretch of its lines. */
   line: number;
+  to: number;
+  color: number;
   node: ReactNode;
 }
 
-const GAP = 14;
+const GAP = 8;
 
-/** The cards beside the code. Each starts level with its line, unless the one before is in the way. */
+/** From the lines on the left to their card on the right, which may have had to move down. */
+const joined = ([a, b]: number[], [c, d]: number[]) => {
+  const half = JOIN / 2;
+  return `path("M0 ${a}C${half} ${a} ${half} ${c} ${JOIN} ${c}L${JOIN} ${d}C${half} ${d} ${half} ${b} 0 ${b}Z")`;
+};
+
+/** The cards beside the code. Each starts level with its lines, unless the one before is in the way. */
 export function Margin({ view, host, cards, placeRef }: { view: RefObject<EditorView | null>; host: HTMLElement; cards: Card[]; placeRef: RefObject<() => void> }) {
   const box = useRef<HTMLDivElement>(null);
-  const lines = cards.map((c) => c.line).join();
+  const joins = useRef<SVGSVGElement>(null);
+  const lines = cards.map((c) => `${c.line}-${c.to}`).join();
   // Cards for a new reading are new elements, so they have to be measured again.
   const keys = cards.map((c) => c.key).join();
 
@@ -28,14 +39,25 @@ export function Margin({ view, host, cards, placeRef }: { view: RefObject<Editor
         key: box,
         read: () => {
           let free = 0;
+          // Only the line itself, without a note that sits above or below it.
+          const block = (n: number) => {
+            const all = v.lineBlockAt(v.state.doc.line(Math.min(n, v.state.doc.lines)).from);
+            return Array.isArray(all.type) ? (all.type.find((b) => b.type === BlockType.Text) ?? all) : all;
+          };
           return [...(box.current?.children ?? [])].map((el, i) => {
-            const line = Math.min(Number(lines.split(",")[i]), v.state.doc.lines);
-            const top = Math.max(free, v.lineBlockAt(v.state.doc.line(line).from).top + v.documentPadding.top);
-            free = top + (el as HTMLElement).offsetHeight + GAP;
-            return top;
+            const [from, to] = lines.split(",")[i].split("-").map(Number);
+            const code = [block(from).top + v.documentPadding.top, block(to).bottom + v.documentPadding.top];
+            const top = Math.max(free, code[0]);
+            const bottom = top + (el as HTMLElement).offsetHeight;
+            free = bottom + GAP;
+            return { code, card: [top, bottom] };
           });
         },
-        write: (tops) => tops.forEach((top, i) => ((box.current!.children[i] as HTMLElement).style.top = `${top}px`)),
+        write: (places) =>
+          places.forEach(({ code, card }, i) => {
+            (box.current!.children[i] as HTMLElement).style.top = `${card[0]}px`;
+            (joins.current!.children[i] as SVGPathElement).style.setProperty("d", joined(code, card));
+          }),
       });
     };
     placeRef.current = place;
@@ -49,13 +71,20 @@ export function Margin({ view, host, cards, placeRef }: { view: RefObject<Editor
   }, [view, placeRef, lines, keys]);
 
   return createPortal(
-    <div ref={box}>
-      {cards.map((c) => (
-        <div key={c.key} className="absolute inset-x-0 transition-[top] duration-200 ease-out-soft">
-          {c.node}
-        </div>
-      ))}
-    </div>,
+    <>
+      <svg ref={joins} aria-hidden width={JOIN} height={1} className="pointer-events-none absolute top-0 overflow-visible" style={{ left: -JOIN }}>
+        {cards.map((c) => (
+          <path key={c.key} data-step={c.color} className="cm-join" />
+        ))}
+      </svg>
+      <div ref={box}>
+        {cards.map((c) => (
+          <div key={c.key} className="absolute inset-x-0 max-w-[420px] transition-[top] duration-200 ease-out-soft motion-reduce:transition-none">
+            {c.node}
+          </div>
+        ))}
+      </div>
+    </>,
     host,
   );
 }

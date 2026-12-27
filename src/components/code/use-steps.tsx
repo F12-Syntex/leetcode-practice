@@ -6,6 +6,7 @@ import type { Reading } from "@/lib/teach/answers";
 import { holds } from "@/lib/teach/expression";
 import { heldBetween, type Held } from "@/lib/teach/held";
 import { draw, type Picture as Drawings, type PicturePlan } from "@/lib/teach/picture";
+import { useEscape } from "@/components/ui/use-escape";
 import type { Card } from "./margin";
 import { StepCard } from "./step-card";
 import type { ReadingState } from "./use-reading";
@@ -53,8 +54,17 @@ function look(trace: Trace | null, { steps, wrong }: Reading, { step, time }: Op
   return { drawings: drawLast(trace, s.picture, start, until), held: heldBetween(trace, start, until), time: at, times: went.length };
 }
 
+/** How many step colours there are in globals.css. */
+const COLORS = 6;
+
+const written = (lines: number[]) => {
+  const runs = lines.reduce<number[][]>((all, n) => (all.at(-1)?.at(-1) === n - 1 ? [...all.slice(0, -1), [...all.at(-1)!, n]] : [...all, [n]]), []);
+  const text = runs.map((r) => (r.length === 1 ? `${r[0]}` : `${r[0]} to ${r.at(-1)}`)).join(" and ");
+  return { run: runs[0] ?? [], text: `${lines.length === 1 ? "Line" : "Lines"} ${text}` };
+};
+
 /** The steps beside the code, and which one is open. */
-export function useSteps({ read, stale }: ReadingState, shown: boolean, works: boolean, onHelp: () => void) {
+export function useSteps({ read, stale, moved }: ReadingState, shown: boolean, onHelp: () => void) {
   const [open, setOpen] = useState<(Open & { at: number }) | null>(null);
   const [told, setTold] = useState(0);
   const at = read?.at ?? 0;
@@ -62,19 +72,31 @@ export function useSteps({ read, stale }: ReadingState, shown: boolean, works: b
   const now = shown && read && open?.at === at && open.step < read.reading.steps.length ? open : null;
   const seen = useMemo(() => (read && now ? look(read.trace, read.reading, now) : null), [read, now]);
 
+  useEscape(now !== null, () => setOpen(null));
+
+  /** Each step's lines as they are numbered now. Lines that changed since aren't known any more. */
+  const lines = !shown || !read ? [] : read.reading.steps.map((s) => (moved ? s.lines.flatMap((n) => moved.get(n) ?? []) : s.lines));
+  const colors: number[] = [];
+  lines.forEach((own, i) => own.forEach((n) => (colors[n] = (i % COLORS) + 1)));
+
   const cards: Card[] = !shown || !read ? [] : read.reading.steps.map((s, i) => {
+    const { run, text: where } = written(lines[i]);
     const { wrong } = read.reading;
     const bad = wrong !== null && wrong.line >= s.from && wrong.line <= s.to ? wrong : null;
     const isOpen = now?.step === i;
     return {
       key: `${at}-${i}`,
-      line: s.from,
+      line: run[0] ?? s.lines[0],
+      to: run.at(-1) ?? s.lines[0],
+      color: (i % COLORS) + 1,
       node: (
         <StepCard
+          number={i + 1}
+          color={(i % COLORS) + 1}
           name={s.name}
+          where={run.length ? where : "Changed"}
           text={bad ? (told === at ? bad.tell : bad.ask) : s.does}
           bad={bad !== null}
-          works={works && !stale}
           stale={stale}
           open={isOpen}
           drawings={isOpen ? seen!.drawings : []}
@@ -98,7 +120,9 @@ export function useSteps({ read, stale }: ReadingState, shown: boolean, works: b
   const wrong = read?.reading.wrong;
   return {
     cards,
-    focus: step && !stale ? ([step.from, step.to] as [number, number]) : null,
+    /** The colour of each line, by line number. */
+    colors: Array.from(colors, (c) => c ?? 0),
+    focus: step && !stale ? step.lines : null,
     held: step && !stale ? seen!.held : [],
     look: step && !stale && wrong && wrong.line >= step.from && wrong.line <= step.to ? wrong.line : null,
   };

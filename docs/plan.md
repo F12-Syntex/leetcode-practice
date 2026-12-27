@@ -39,6 +39,7 @@ Everything you make is in the browser's own database (IndexedDB, through Dexie).
 
 - **Run** checks the examples. JavaScript runs in the browser, in a worker that is stopped after three seconds. Other languages use LeetCode's own Run, which needs the extension.
 - **Submit** saves the try first, then sends it. If it can't be sent, the try stays with the result of the examples and a button to send it later.
+- **The timer** (`src/lib/coding-clock.ts`) counts only while you write code: it stops 30 seconds after your last key, and at once when you leave the editor, run or submit. That time is saved with the try, and the minutes a solve should take in `schedule.ts` are minutes of coding.
 - LeetCode's verdict always replaces the one from the examples.
 
 ## LeetCode
@@ -67,9 +68,12 @@ Requests go one at a time, and only when you do something: open a problem, searc
 
 The model picked in Settings is asked through OpenRouter. It answers in JSON, and `src/lib/teach/answers.ts` checks every answer before anything is shown.
 
-- **Problem in pictures** makes a small puzzle from the problem, and explains the words in it.
+- **Closing**: everything that opens has a cross and closes with Esc, the last one opened first (`use-escape.ts`).
+- **Colour** has a meaning. Green passed, red failed or broke, amber is a warning or where to look, and the six step colours tie each step to its lines.
+- **Words** such as "anagram" have a dotted underline in the problem text, and pressing one says what it means. The common ones are written in `src/lib/glossary.ts`, so they need no key. The AI adds the ones that belong to one problem.
+- **Problem in pictures** makes a small puzzle from the problem.
 - **Walk me through it** is a lesson for this problem. Each part asks a question, says why, then has you write that part. It never writes the code into your editor.
-- **Steps** are what each stretch of your code does, next to those lines. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. If a step is wrong, it asks a question first and tells you only if you want.
+- **Steps** are what each stretch of your code does, next to those lines and in the same colour. Pointing at one side lights up the other. It reads the code after a run or a submit, or when asked. The bar above the code always says which lines were read, and when. If a step is wrong, it asks a question first and tells you only if you want.
 - **How fast it is** counts how often each line runs as the input grows.
 
 Lessons and readings are kept in the `taught` table, so the same thing is never asked twice. They aren't in backups, because they can be made again.

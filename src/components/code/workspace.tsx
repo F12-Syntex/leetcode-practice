@@ -6,9 +6,10 @@ import { practice, SETTINGS, store, useApp, useSetting } from "@/components/shel
 import { BarTitle, Screen } from "@/components/shell/screen";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
-import { PlayIcon } from "@/components/ui/icons";
+import { PauseIcon, PlayIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/kbd";
 import { TabList, TabPanel, Tabs } from "@/components/ui/tabs";
+import { useEscape } from "@/components/ui/use-escape";
 import { usePhone } from "@/components/ui/use-media";
 import type { CodeContext } from "@/lib/ai/help";
 import { writtenHelp } from "@/lib/builtin";
@@ -28,9 +29,9 @@ import { ProblemPane } from "./problem-pane";
 import { ReadState } from "./read-state";
 import { Stage } from "./stage";
 import { TriesPane } from "./tries-pane";
-import { useActiveTime } from "./use-active-time";
 import { useAutoNote } from "./use-auto-note";
 import { useCheck, type Check } from "./use-check";
+import { useCodingTime } from "./use-coding-time";
 import { useLesson } from "./use-lesson";
 import { useReading } from "./use-reading";
 import { useSpeed } from "./use-speed";
@@ -59,7 +60,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const { lang } = start;
   const [saved, setPrefs] = useSetting(SETTINGS.editor, DEFAULT_PREFS);
   const prefs = saved ?? DEFAULT_PREFS;
-  const time = useActiveTime(slug);
+  const time = useCodingTime(slug);
   const check = useCheck(problem);
   const [code, setCode] = useState(start.code);
   const [walking, setWalking] = useState(false);
@@ -82,8 +83,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const { fast } = speed;
   /** Asking for these before solving means the solve wasn't unaided. */
   const countHelp = () => void store.updateSession(slug, () => ({ usedHelp: true }));
-  const showSteps = Boolean(shown) && ai && !walking && !fast && !blank;
-  const steps = useSteps(reading, showSteps, check.passed, () => !check.passed && countHelp());
+  /** The reading whose steps were closed. The next one shows its steps again. */
+  const [away, setAway] = useState(0);
+  const wanted = Boolean(shown) && (!reading.read || reading.read.at !== away);
+  const showSteps = wanted && ai && !walking && !fast && !blank;
+  const steps = useSteps(reading, showSteps, () => !check.passed && countHelp());
 
   const context = useCallback(
     (): CodeContext => ({
@@ -110,6 +114,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
   };
 
   const run = async () => {
+    time.stop();
     speed.close();
     const text = editor.current!.text();
     const result = await check.run(lang, text, connected);
@@ -119,11 +124,12 @@ export function Workspace({ problem, start, onLoad }: Props) {
   };
 
   const submit = async () => {
+    time.stop();
     speed.close();
     clearNote();
     const text = editor.current!.text();
     await time.save();
-    const status = await check.submit({ lang, code: text, durationS: Math.round(time.read() / 1000), connected });
+    const status = await check.submit({ lang, code: text, durationS: time.read() ? Math.ceil(time.read() / 1000) : null, connected });
     if (status === "accepted" || status === "failed") {
       setWalking(false);
       if (shown) void reading.start({ ...context(), code: text }, status === "failed" ? check.failing() : null, status === "accepted");
@@ -144,6 +150,22 @@ export function Workspace({ problem, start, onLoad }: Props) {
     setWalking(true);
     if (!lesson.taught && (ai || !lesson.error)) learn();
   };
+  const leave = () => {
+    setWalking(false);
+    editor.current?.element()?.focus();
+  };
+  const hideSteps = () => setAway(reading.read?.at ?? 0);
+  /** Back to only the code. */
+  const closeSpeed = () => {
+    speed.close();
+    hideSteps();
+  };
+  // In the code Esc is also how you get out of the editor, so it only leaves the lesson from outside it.
+  useEscape(walking, leave, (focused) => !focused?.closest(".cm-editor"));
+  useEscape(steps.cards.length > 0, hideSteps);
+  useEscape(fast !== null, closeSpeed);
+  useEscape(check.note !== null, check.closeNote);
+
   const seeSpeed = () => {
     setWalking(false);
     check.closeNote();
@@ -179,6 +201,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
     changed: marked ? changed : [],
     look: steps.look,
     focus: steps.focus,
+    steps: steps.colors,
     held: steps.held,
     counts: (fast?.code === code && fast.runs[Math.min(size, fast.runs.length - 1)]?.counts) || null,
   });
@@ -189,7 +212,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
           <BarTitle>{problem.title}</BarTitle>
           <Chip check={check} onClick={() => setTab("problem")} />
           <span className="flex-1" />
-          <span className="mr-1 whitespace-nowrap text-mute tabular-nums max-md:hidden" title="Counts only while you're here">
+          <span
+            className={cx("mr-1 flex items-center gap-1.5 whitespace-nowrap tabular-nums max-md:hidden", time.ms > target * 60_000 ? "text-warn" : time.going ? "text-fg" : "text-mute")}
+            title="Counts only while you write code"
+          >
+            {time.ms > 0 && !time.going && <PauseIcon size={14} aria-label="Paused" />}
             {clock(time.ms)} of {minutes(target)}
           </span>
           <Button onClick={run} disabled={busy}>
@@ -253,8 +280,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
             )}
             walking={walking}
             onWalk={walk}
-            steps={shown ?? true}
-            onSteps={ai && !walking ? setShown : null}
+            steps={wanted}
+            onSteps={ai && !walking ? (on) => {
+              setAway(0);
+              setShown(on);
+            } : null}
             onStartOver={startOver}
           />
           <Editor
@@ -278,7 +308,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
               size={size}
               onSize={setSize}
               onSpeed={seeSpeed}
-              onCloseSpeed={speed.close}
+              onCloseSpeed={closeSpeed}
               ai={ai}
               blank={blank}
               dueIn={row?.dueIn ?? null}
@@ -311,10 +341,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
                 setWalking(false);
                 startOver();
               }}
-              onLeave={() => {
-                setWalking(false);
-                editor.current?.element()?.focus();
-              }}
+              onLeave={leave}
             />
           </div>
         )}
@@ -331,6 +358,8 @@ function useSame<T>(value: T): T {
   return value;
 }
 
+const CHIP = { ok: "bg-ok-tint text-ok", bad: "bg-bad-tint text-bad", wait: "bg-warn-tint text-warn", plain: "bg-track text-mute" };
+
 /** What the last Run or Submit said, beside the title. */
 function Chip({ check, onClick }: { check: Check; onClick: () => void }) {
   const { text, tone } = check.summary();
@@ -342,7 +371,7 @@ function Chip({ check, onClick }: { check: Check; onClick: () => void }) {
           onClick={onClick}
           className={cx(
             "block h-6 max-w-full truncate rounded-full px-[9px] leading-6 font-medium",
-            tone === "ok" ? "bg-ok-tint text-ok" : tone === "bad" ? "bg-bad-tint text-bad" : "bg-track text-mute",
+            CHIP[tone],
           )}
         >
           {text}

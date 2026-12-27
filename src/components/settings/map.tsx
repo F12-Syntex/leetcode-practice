@@ -9,7 +9,7 @@ export interface BoxProps {
 }
 
 /** One place on the map. */
-export function Box({ title, icon, state, off, children }: BoxProps & { title: string; icon: ReactNode; state?: string; children: ReactNode }) {
+export function Box({ title, icon, state, ready, off, children }: BoxProps & { title: string; icon: ReactNode; state?: string; /** Whether that state is a good one. */ ready?: boolean; children: ReactNode }) {
   return (
     <section
       data-box
@@ -19,7 +19,7 @@ export function Box({ title, icon, state, off, children }: BoxProps & { title: s
       <div className="flex min-h-6 items-center gap-2.5">
         <span className="shrink-0 text-mute">{icon}</span>
         <h2 className="flex-1 text-title font-semibold">{title}</h2>
-        {state && <span className="text-small text-mute tabular-nums">{state}</span>}
+        {state && <span className={cx("text-small tabular-nums", ready === undefined ? "text-mute" : ready ? "font-medium text-ok" : "font-medium text-warn")}>{state}</span>}
       </div>
       {children}
     </section>

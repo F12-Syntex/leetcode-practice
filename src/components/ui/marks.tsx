@@ -20,7 +20,7 @@ export function Marks({ attempts }: { attempts: Attempt[] }) {
               "h-3.5 w-[5px] rounded-[3px]",
               a.status === "accepted" && "bg-ok",
               a.status === "failed" && "shadow-[inset_0_0_0_1.5px_var(--app-bad)]",
-              (a.status === "judging" || a.status === "unchecked") && "bg-edge",
+              (a.status === "judging" || a.status === "unchecked") && "bg-warn-mark",
             )}
           />
         ))}
