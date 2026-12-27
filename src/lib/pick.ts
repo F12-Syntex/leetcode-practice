@@ -1,3 +1,4 @@
+import { reason } from "./refresh";
 import { topicOf, type Library } from "./library";
 import { ROADMAP, type Listed } from "./roadmap";
 import { slugFromLink } from "./format";
@@ -13,6 +14,8 @@ export interface Pick {
   topic: string;
   started: boolean;
   paid?: boolean;
+  /** Why it is the next one. */
+  why?: string;
 }
 
 export interface PickGroup {
@@ -51,7 +54,7 @@ export function suggest(library: Library, typed: string): PickGroup[] {
   }
 
   // The next one can be a problem to do again, which isn't among the new ones.
-  const next = library.next ? [{ ...library.next, started: library.bySlug.has(library.next.slug) }] : [];
+  const next = library.next ? [{ ...library.next, started: library.bySlug.has(library.next.slug), why: reason(library.next) }] : [];
   const weak = found.filter((p) => p.slug !== library.next?.slug && library.weak.includes(p.topic));
   const rest = found.filter((p) => p.slug !== library.next?.slug && !weak.includes(p));
   return [

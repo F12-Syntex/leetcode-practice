@@ -6,7 +6,8 @@ import { cx } from "@/components/ui/cx";
 import { ArrowLeftIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CornersOutIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { usePhone } from "@/components/ui/use-media";
 import { isTyping } from "@/components/ui/search-field";
-import { ago } from "@/lib/format";
+import { ago, redo } from "@/lib/format";
+import { reason } from "@/lib/refresh";
 import type { Branch, Library, Step, StepState } from "@/lib/library";
 import { EDGES, elbow, inside, onTopic, pathTo, stepSpots, TOPIC, U, wholeTree, WORLD, zoomed, type View } from "./map-layout";
 import { useCamera } from "./use-camera";
@@ -278,7 +279,10 @@ function Node({ branch: b, intro, open, hidden, dim, onPress, onPoint }: NodePro
 }
 
 function describe({ row, difficulty }: Step, now: number): string {
-  if (row?.solved) return `${difficulty}, ${row.finished ? "" : "do it again, last "}solved ${ago(row.review.lastSolvedAt!, now).toLowerCase()}`;
+  if (row?.solved) {
+    const solved = `solved ${ago(row.review.lastSolvedAt!, now).toLowerCase()}`;
+    return row.finished ? `${difficulty}, ${solved}, again ${redo(row.dueIn).toLowerCase()}` : `${difficulty}, do it again, last ${solved}`;
+  }
   return row ? `${difficulty}, not solved yet` : difficulty;
 }
 
@@ -286,7 +290,6 @@ function describe({ row, difficulty }: Step, now: number): string {
 function Inside({ branch: b, library, phone }: { branch: Branch; library: Library; phone: boolean }) {
   const spots = useMemo(() => stepSpots(b, phone), [b, phone]);
   const stat = library.topics.find((t) => t.name === b.name);
-  const nextHere = b.steps.find((s) => !s.row?.finished)?.slug;
   return (
     <div className="absolute" style={{ left: b.x * U, top: b.y * U }}>
       {!phone && (
@@ -304,6 +307,8 @@ function Inside({ branch: b, library, phone }: { branch: Branch; library: Librar
       )}
       <div className={cx("absolute top-[116px] left-0 text-small leading-normal", phone ? "w-[330px]" : "w-[190px]")}>
         <p>{b.about}</p>
+        {b.next && b.next.why !== "new" && <p className="mt-1.5 font-medium">Next, {b.next.title}. {reason(b.next)}</p>}
+        {b.done && b.refreshed && <p className="mt-1.5 font-medium">Refreshed. The old problems come back a few at a time.</p>}
         <p className="mt-1.5 text-mute">
           {stat?.tries
             ? `You pass ${stat.rate}% of your tries here${stat.averageMinutes === null ? "." : ` and take about ${stat.averageMinutes} minutes.`}`
@@ -312,7 +317,7 @@ function Inside({ branch: b, library, phone }: { branch: Branch; library: Librar
       </div>
       <ol aria-label={`Problems in ${b.name}`}>
         {b.steps.map((s, i) => {
-          const next = s.slug === nextHere;
+          const next = s.slug === b.next?.slug;
           return (
             <li key={s.slug} className="absolute animate-[branch-in_0.34s_cubic-bezier(0.2,0.9,0.3,1)_backwards]" style={{ left: spots[i].x * U, top: spots[i].y * U, animationDelay: `${100 + i * 45}ms` }}>
               <Link

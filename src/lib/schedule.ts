@@ -2,6 +2,14 @@ import type { Attempt, Difficulty } from "./types";
 
 export const DAY = 86_400_000;
 
+const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+/** Days between two moments as a calendar counts them, so tomorrow is 1 even late at night. */
+export const daysBetween = (from: number, to: number) => Math.round((midnight(to) - midnight(from)) / DAY);
+
+/** After this many days overdue, a problem has lapsed. */
+const LAPSED_DAYS = 30;
+export const isLapsed = (dueAt: number, now: number) => daysBetween(now, dueAt) < -LAPSED_DAYS;
+
 /** Minutes of writing code in a comfortable solve. Slower than this counts as hard work. */
 export const TARGET_MINUTES: Record<Difficulty, number> = { Easy: 8, Medium: 15, Hard: 25 };
 
@@ -13,12 +21,17 @@ const MAX_INTERVAL = 180;
 /** How likely you are to still know a problem on the day its review falls due. */
 const RECALL_WHEN_DUE = 0.9;
 
+/** The chance of still knowing a problem, some time into the wait for its next review. */
+export const recallAt = (elapsed: number, wait: number) => RECALL_WHEN_DUE ** (Math.max(0, elapsed) / wait);
+
 export interface Solve {
   at: number;
   grade: Grade;
   /** Failed tries since the solve before this one. */
   failedTries: number;
   durationS: number | null;
+  /** Help was used at any point since the solve before this one. */
+  usedHelp: boolean;
 }
 
 export interface ReviewState {
@@ -29,6 +42,8 @@ export interface ReviewState {
   dueAt: number | null;
   /** Estimated chance of solving it again now, from 0 to 1. 0 when never solved. */
   recall: number;
+  /** Solved once, but the latest try, on a later day, failed. */
+  slipped: boolean;
 }
 
 export function gradeSolve(
@@ -79,7 +94,7 @@ export function reviewState(attempts: Attempt[], difficulty: Difficulty, now: nu
       interval = grade === "hard" ? grown : Math.max(interval, grown);
     }
     interval = Math.min(MAX_INTERVAL, Math.max(FIRST_INTERVAL.hard, interval));
-    solves.push({ at: a.submittedAt, grade, failedTries, durationS: a.durationS });
+    solves.push({ at: a.submittedAt, grade, failedTries, durationS: a.durationS, usedHelp });
     failedTries = 0;
     usedHelp = false;
   }
@@ -93,18 +108,19 @@ export function reviewState(attempts: Attempt[], difficulty: Difficulty, now: nu
       lastAttemptAt,
       dueAt: lastAttemptAt === null ? null : lastAttemptAt + DAY,
       recall: 0,
+      slipped: false,
     };
   }
 
   // Failing again after a solve means it has slipped, so bring it back tomorrow.
   const slipped = failedTries > 0 && lastAttemptAt !== null && lastAttemptAt - last.at >= DAY;
-  const elapsed = Math.max(0, now - last.at) / DAY;
-  const recall = RECALL_WHEN_DUE ** (elapsed / interval);
+  const recall = recallAt(now - last.at, interval * DAY);
   return {
     solves,
     lastSolvedAt: last.at,
     lastAttemptAt,
     dueAt: slipped ? lastAttemptAt + DAY : last.at + Math.round(interval) * DAY,
     recall: slipped ? recall / 2 : recall,
+    slipped,
   };
 }

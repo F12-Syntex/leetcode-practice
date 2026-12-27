@@ -169,6 +169,7 @@ function Preview({ pick, onStart }: { pick: Pick | null; onStart: (p: Pick) => v
           </div>
           <div className="min-h-0 flex-1 overflow-auto leading-[1.55] max-md:hidden">
             <p>{text || (pick.paid ? "This one needs LeetCode Premium." : "The full text comes from LeetCode when you start it.")}</p>
+            {pick.why && <p className="mt-2.5">{pick.why}</p>}
             {stat && stat.tries > 0 && (
               <p className="mt-2.5 text-mute">
                 You pass {stat.rate}% of your tries in this topic

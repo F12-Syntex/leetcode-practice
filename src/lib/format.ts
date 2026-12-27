@@ -1,4 +1,4 @@
-import { daysBetween } from "./library";
+import { daysBetween } from "./schedule";
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 

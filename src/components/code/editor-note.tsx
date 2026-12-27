@@ -2,7 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { redo } from "@/lib/format";
-import type { Listed } from "@/lib/roadmap";
+import { reason, type Next } from "@/lib/refresh";
 import type { Attempt } from "@/lib/types";
 import type { NotePlace } from "./editor";
 import { FailNote } from "./fail-note";
@@ -33,7 +33,7 @@ interface Props {
   blank: boolean;
   autoNote: AutoNote;
   dueIn: number | null;
-  next: Listed | null;
+  next: Next | null;
   onWalk: () => void;
   onReadNote: () => void;
   onUndoNote: (before: string) => void;
@@ -106,6 +106,7 @@ export function EditorNote(p: Props) {
         {speed && `It took ${speed}. `}
         {p.dueIn !== null && p.dueIn > 0 && `Do it again ${redo(p.dueIn).toLowerCase()}.`}
       </p>
+      {p.next && p.next.why !== "new" && <p>Next is {p.next.title}. {reason(p.next)}</p>}
       <NoteStatus note={p.autoNote} onRead={p.onReadNote} onUndo={p.onUndoNote} />
       {attempt.unsent && <p className="text-mute">Saved here only. {attempt.unsent.replace(/\.?$/, ".")}</p>}
     </NoteBox>
