@@ -9,6 +9,12 @@ export function readTheme(): Theme {
   return t === "light" || t === "dark" ? t : "system";
 }
 
+const watching = new Set<() => void>();
+export const watchTheme = (changed: () => void) => {
+  watching.add(changed);
+  return () => void watching.delete(changed);
+};
+
 export function saveTheme(theme: Theme) {
   if (theme === "system") {
     delete document.documentElement.dataset.theme;
@@ -17,4 +23,5 @@ export function saveTheme(theme: Theme) {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem(KEY, theme);
   }
+  watching.forEach((changed) => changed());
 }

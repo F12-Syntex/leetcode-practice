@@ -165,7 +165,7 @@
   }
 }
 
-/* Text that comes from LeetCode or Claude, where the tags can't carry classes. */
+/* Text that comes from LeetCode or the AI, where the tags can't carry classes. */
 @utility prose-app {
   line-height: 1.6;
   overflow-wrap: anywhere;

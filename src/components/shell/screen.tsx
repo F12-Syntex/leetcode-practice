@@ -1,22 +1,24 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Button, IconButton } from "@/components/ui/button";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
+import { Button, iconButtonClass } from "@/components/ui/button";
 import { GearSixIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/logo";
 import { useApp } from "./app-state";
 
 /** A page: the bar at the top, and the rest of the window for the content. */
 export function Screen({ bar, children }: { bar?: ReactNode; children: ReactNode }) {
-  const { show, broken } = useApp();
+  const { broken } = useApp();
   return (
     <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)]">
       <header className="flex min-w-0 items-center gap-2 border-b border-line bg-bg pr-2.5 pl-4">
         <Logo />
         {bar}
-        <IconButton label="Settings" aria-haspopup="dialog" onClick={() => show("settings")}>
-          <GearSixIcon size={18} />
-        </IconButton>
+        <Suspense fallback={<Gear />}>
+          <GearHere />
+        </Suspense>
       </header>
       <main className="relative min-h-0 min-w-0">
         {broken ? (
@@ -32,6 +34,15 @@ export function Screen({ bar, children }: { bar?: ReactNode; children: ReactNode
     </div>
   );
 }
+
+const Gear = ({ here = false }: { here?: boolean }) => (
+  <Link href="/settings" aria-label="Settings" title="Settings" aria-current={here ? "page" : undefined} className={iconButtonClass(here ? "bg-tint text-accent" : undefined)}>
+    <GearSixIcon size={18} />
+  </Link>
+);
+
+/** On its own because the path isn't known until the page is asked for. */
+const GearHere = () => <Gear here={usePathname() === "/settings"} />;
 
 /** Centred text for an empty or failed screen. */
 export function Message({ title, children }: { title: string; children: ReactNode }) {

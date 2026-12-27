@@ -60,7 +60,7 @@ export function EditorNote(p: Props) {
           actions={
             !answer.busy && (
               <>
-                {answer.needsSetup && <NoteAction onClick={p.onSetup}>Set up Claude</NoteAction>}
+                {answer.needsSetup && <NoteAction onClick={p.onSetup}>Turn it on</NoteAction>}
                 {answer.error && <NoteAction onClick={() => p.onAsk(answer.kind)}>Try again</NoteAction>}
                 {answer.kind === "hint" && answer.text && !answer.error && <NoteAction onClick={() => p.onAsk("hint")}>Another hint</NoteAction>}
                 {answer.kind === "review" && answer.text && !answer.error && <NoteAction onClick={() => p.onKeep(answer.text)}>Add to my note</NoteAction>}

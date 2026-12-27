@@ -9,7 +9,7 @@ export function AnswerBody({ answer }: { answer: Answer }) {
       {answer.text && <Written text={answer.text} />}
       {answer.busy && !answer.text && <Thinking label="Reading your code" />}
       {answer.error && <p className="mt-1 text-bad">{answer.error}</p>}
-      {answer.needsSetup && <p>This needs Claude. Add your API key once and it works on every problem.</p>}
+      {answer.needsSetup && <p>This needs AI help turned on. Add your OpenRouter key once and it works on every problem.</p>}
     </>
   );
 }

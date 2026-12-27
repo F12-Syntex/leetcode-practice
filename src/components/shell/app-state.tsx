@@ -18,16 +18,18 @@ export const store = new Store(db);
 export const practice = new Practice(store, remote);
 export const backups = new Backups(db, new BackupDb());
 
-export const SETTINGS = { lastOpened: "lastOpened", lang: "lang", hiddenColumns: "hiddenColumns", editor: "editor" } as const;
+export const SETTINGS = { lastOpened: "lastOpened", lang: "lang", hiddenColumns: "hiddenColumns", editor: "editor", model: "model" } as const;
 
-/** Which window is open. There is never more than one. */
-export type OpenWindow = "new" | "settings" | null;
+/** Which window is open. */
+export type OpenWindow = "new" | null;
 
 interface AppState {
   /** Null while the database is being read. */
   library: Library | null;
   /** Null until the server has said what is set up. */
   status: Status | null;
+  /** Asks the server again straight away, after changing what is set up. */
+  refresh: () => Promise<void>;
   /** Set when the browser won't let us store anything. */
   broken: string;
   backupProblem: string;
@@ -78,24 +80,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const refresh = useCallback(async () => {
+    const next: Status = await fetch("/api/status", { method: "POST" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .catch(() => ({ leetcode: "missing", ai: false, extension: "" }));
+    setStatus((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+  }, []);
+
   useEffect(() => {
     void navigator.storage?.persist?.();
     // The extension can come and go while the app is open, so this keeps asking its own server.
-    const ask = async () => {
-      if (document.visibilityState !== "visible") return;
-      const next: Status = await fetch("/api/status", { method: "POST" })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .catch(() => ({ leetcode: "missing", ai: false, extension: "", env: "" }));
-      setStatus((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
-    };
-    void ask();
+    const ask = () => void (document.visibilityState === "visible" && refresh());
+    ask();
     const timer = setInterval(ask, STATUS_MS);
     document.addEventListener("visibilitychange", ask);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", ask);
     };
-  }, []);
+  }, [refresh]);
 
   const read = useLiveQuery(async () => {
     try {
@@ -111,6 +114,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       library: read?.library ?? null,
       broken: read?.broken ?? "",
       status,
+      refresh,
       backupProblem,
       sync,
       window: open,
@@ -120,7 +124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         router.push(`/problems/${slug}`);
       },
     }),
-    [read, status, backupProblem, sync, open, router],
+    [read, status, refresh, backupProblem, sync, open, router],
   );
 
   return <Context value={state}>{children}</Context>;

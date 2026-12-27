@@ -1,3 +1,4 @@
+import { AUTO, isModelId } from "./models";
 import { HELP_KINDS, type CodeContext, type HelpKind, type HelpRequest } from "./help";
 
 const MAX = 100_000;
@@ -16,3 +17,8 @@ export function parseHelp(value: unknown): HelpRequest | null {
   if (!context || !HELP_KINDS.includes(kind as HelpKind) || !Number.isInteger(line)) return null;
   return { ...context, kind: kind as HelpKind, line: line as number };
 }
+
+export const parseModel = (value: unknown): string => {
+  const model = (value as { model?: unknown } | null)?.model;
+  return isModelId(model) ? model : AUTO;
+};

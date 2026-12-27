@@ -33,7 +33,7 @@ type Tab = (typeof TABS)[number] | "code";
 export function Workspace({ problem, start }: { problem: Problem; start: { lang: string; code: string } }) {
   const { slug } = problem;
   const router = useRouter();
-  const { library, status, show, open } = useApp();
+  const { library, status, open } = useApp();
   const phone = usePhone();
   const asked = useSearchParams().get("tab");
   const [chosen, setTab] = useState<Tab>(() => TABS.find((t) => t === asked) ?? "problem");
@@ -222,7 +222,7 @@ export function Workspace({ problem, start }: { problem: Problem; start: { lang:
               onAsk={ask}
               onKeep={keepInNote}
               onNext={() => next && open(next.slug)}
-              onSetup={() => show("settings")}
+              onSetup={() => router.push("/settings")}
               onClose={closeNote}
             />
           </Editor>

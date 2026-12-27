@@ -1,4 +1,4 @@
-/** Problem HTML as plain text, for Claude and for reading the examples out of it. */
+/** Problem HTML as plain text, for the AI and for reading the examples out of it. */
 export function htmlToText(html: string): string {
   return html
     .replace(/<sup>(.*?)<\/sup>/g, "^$1")

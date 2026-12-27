@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { store, useApp } from "@/components/shell/app-state";
 import { COUNTS_AS_HELP, type CodeContext, type HelpKind } from "@/lib/ai/help";
 import { writtenHelp } from "@/lib/builtin";
-import { askClaude } from "./ask-claude";
+import { askAi } from "./ask-ai";
 
 export interface Answer {
   kind: HelpKind;
@@ -12,7 +12,7 @@ export interface Answer {
   text: string;
   busy: boolean;
   error: string;
-  /** Claude isn't set up and there is no written help for this either. */
+  /** AI help isn't set up and there is no written help for this either. */
   needsSetup: boolean;
 }
 
@@ -49,7 +49,7 @@ export function useHelp(slug: string) {
       count();
       setAnswer(now);
       try {
-        const text = await askClaude({ ...context, kind, line }, (t) => !control.signal.aborted && setAnswer({ ...now, text: t }), control.signal);
+        const text = await askAi({ ...context, kind, line }, (t) => !control.signal.aborted && setAnswer({ ...now, text: t }), control.signal);
         if (!control.signal.aborted) setAnswer({ ...now, text, busy: false });
       } catch (error) {
         if (!control.signal.aborted) setAnswer((a) => ({ ...now, text: a?.text ?? "", busy: false, error: error instanceof Error ? error.message : "Something went wrong." }));

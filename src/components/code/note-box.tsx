@@ -30,7 +30,7 @@ export const NoteAction = ({ quiet, className, ...props }: ComponentProps<"butto
   />
 );
 
-/** What Claude wrote. Raw HTML in it is dropped, and links and pictures are left out. */
+/** What the AI wrote. Raw HTML in it is dropped, and links and pictures are left out. */
 export const Written = ({ text }: { text: string }) => (
   <div className="prose-app">
     <ReactMarkdown disallowedElements={["img", "a"]} unwrapDisallowed>

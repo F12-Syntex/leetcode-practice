@@ -1,11 +1,13 @@
-import { coach, CoachError } from "@/lib/ai/coach";
-import { parseHelp } from "@/lib/ai/request";
+import { coach } from "@/lib/ai/coach";
+import { CoachError } from "@/lib/ai/openrouter";
+import { parseHelp, parseModel } from "@/lib/ai/request";
 import { isFromThisApp } from "@/lib/server/same-origin";
 
 /** Streams help as lines of JSON: {"text"} for each piece, then {"done"} or {"error"}. */
 export async function POST(request: Request) {
   if (!isFromThisApp(request.headers)) return Response.json({ error: "Not allowed." }, { status: 403 });
-  const help = parseHelp(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const help = parseHelp(body);
   if (!help) return Response.json({ error: "That request wasn't understood." }, { status: 400 });
 
   const encoder = new TextEncoder();
@@ -13,7 +15,7 @@ export async function POST(request: Request) {
     async start(controller) {
       const send = (line: object) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
       try {
-        for await (const text of coach(help, request.signal)) send({ text });
+        for await (const text of coach(help, parseModel(body), request.signal)) send({ text });
         send({ done: true });
       } catch (error) {
         if (request.signal.aborted) return;

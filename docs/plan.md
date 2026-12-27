@@ -11,13 +11,13 @@ What the app is, how it's put together and why. The design is the prototype agre
 | Skills | `/skills` | 13 topics in learning order on a map you can drag and zoom. Pressing one opens its problems in place |
 | Code | `/problems/[slug]` | The problem, note or past tries beside the editor. Help opens under the line it's about |
 
-New problem and Settings are the only two windows. They share one component and never change size.
+New problem is the only window, and it never changes size. Settings is a page.
 
 The editor is CodeMirror. Its colours are the `--code-*` tokens in `globals.css` and its font is `--font-code`, so a new look only changes those. `editor-theme.ts` says which token goes where.
 
 ## Where data lives
 
-Everything you make is in the browser's own database (IndexedDB, through Dexie). The Next.js server stores nothing. It does two things a web page can't: pass LeetCode calls to the extension, and hold the Anthropic key.
+Everything you make is in the browser's own database (IndexedDB, through Dexie). The Next.js server stores nothing. It does two things a web page can't: pass LeetCode calls to the extension, and hold the OpenRouter key.
 
 - `src/lib/db.ts` is the database, `store.ts` reads and writes it, `practice.ts` is what the screens call.
 - `src/lib/library.ts` turns the saved rows into what the screens show. Nothing it works out is stored, so changing the scoring never needs a migration.
@@ -65,7 +65,7 @@ Requests go one at a time, and only when you do something: open a problem, searc
 
 ## AI help
 
-Claude is asked when you press a help button, and after a submission that failed. An answer opens under the line it's about, and a fix is only shown when you ask for it. Without a key, the 27 built-in problems still have written hints.
+The model picked in Settings is asked, through OpenRouter, when you press a help button, and after a submission that failed. An answer opens under the line it's about, and a fix is only shown when you ask for it. `src/lib/ai/openrouter.ts` is the only file that talks to OpenRouter. The choice of model is saved with your data. The key isn't: Settings writes it to `.env.local`. Without a key, the 27 built-in problems still have written hints.
 
 ## Skill tree
 

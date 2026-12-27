@@ -24,7 +24,7 @@ const COLUMNS: Column<Key>[] = [
 
 /** Every try, newest first. */
 export function TriesScreen() {
-  const { library, status, show, sync } = useApp();
+  const { library, status, sync } = useApp();
 
   const tries = useMemo(
     () =>
@@ -52,7 +52,7 @@ export function TriesScreen() {
                 <span className="-ml-[3px] max-md:hidden">with LeetCode</span>
               </Button>
             ) : (
-              <Button onClick={() => show("settings")}>Connect LeetCode</Button>
+              <Link href="/settings" className={buttonClass()}>Connect LeetCode</Link>
             ))}
         </>
       }

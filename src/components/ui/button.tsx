@@ -27,6 +27,9 @@ export function Button({ look, size, className, type = "button", ...props }: Com
   return <button type={type} className={buttonClass(look, size, className)} {...props} />;
 }
 
+export const iconButtonClass = (more?: string) =>
+  cx("grid size-8 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-35", more);
+
 /** A square button that holds one icon. `label` is what a screen reader says. */
 export function IconButton({ label, className, type = "button", ...props }: ComponentProps<"button"> & { label: string }) {
   return (
@@ -34,7 +37,7 @@ export function IconButton({ label, className, type = "button", ...props }: Comp
       type={type}
       aria-label={label}
       title={label}
-      className={cx("grid size-8 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-active hover:text-fg disabled:pointer-events-none disabled:opacity-35", className)}
+      className={iconButtonClass(className)}
       {...props}
     />
   );

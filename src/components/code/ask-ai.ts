@@ -1,12 +1,15 @@
+import { SETTINGS, store } from "@/components/shell/app-state";
 import type { Bug, CodeContext, HelpRequest } from "@/lib/ai/help";
 
 const FAILED = "Couldn't reach the app's own server. Is it still running?";
 
-const post = (path: string, body: object, signal: AbortSignal) =>
-  fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
+const post = async (path: string, body: object, signal: AbortSignal) => {
+  const model = await store.setting<string>(SETTINGS.model);
+  return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, model }), signal });
+};
 
 /** Asks for help and calls `onText` with everything so far, each time more arrives. Throws a readable message. */
-export async function askClaude(request: HelpRequest, onText: (text: string) => void, signal: AbortSignal): Promise<string> {
+export async function askAi(request: HelpRequest, onText: (text: string) => void, signal: AbortSignal): Promise<string> {
   const reply = await post("/api/coach", request, signal).catch((e) => {
     throw signal.aborted ? e : new Error(FAILED);
   });

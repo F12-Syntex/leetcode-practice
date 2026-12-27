@@ -7,7 +7,7 @@ import { LeetCodeError } from "@/lib/leetcode/error";
 import { runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
 import type { Attempt, Problem, RunResult } from "@/lib/types";
-import { askForBug } from "./ask-claude";
+import { askForBug } from "./ask-ai";
 
 /** What opens under a line after a check. */
 export type CheckNote =
@@ -145,7 +145,7 @@ export function useCheck(problem: Problem) {
         if (ai) {
           const control = new AbortController();
           looking.current = control;
-          // Not awaited: the buttons work again while Claude reads the code.
+          // Not awaited: the buttons work again while the model reads the code.
           void askForBug(context(), control.signal).then(
             (bug) => control.signal.aborted || setNote({ ...failed, looking: false, bug, line: bug.line }),
             (e: Error) => control.signal.aborted || setNote({ ...failed, looking: false, error: e.message }),
@@ -166,7 +166,7 @@ export function useCheck(problem: Problem) {
     setNote((n) => (n?.kind === "failed" ? { ...n, before, stale, line: n.bug && !stale ? n.bug.fix.from + n.bug.fix.code.split("\n").length - 1 : n.line } : n));
   }, []);
 
-  /** The outcome in words, for Claude. */
+  /** The outcome in words, for the AI. */
   const verdict = useCallback((): string => {
     const { result: r, attempt: a } = latest.current;
     const words = a ? [a.verdict, a.detail] : [];

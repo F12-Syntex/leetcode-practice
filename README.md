@@ -63,9 +63,11 @@ Your sign-in never leaves the browser. The extension can only load, search, run,
 
 LeetCode has no official API, and its terms forbid automated access. The app contacts it only when you do something, but using it is still at your own risk.
 
-### Connect Claude
+### Turn on AI help
 
-Copy `.env.example` to `.env.local`, add your `ANTHROPIC_API_KEY`, and restart the app. The model it uses needs an Anthropic account with 30-day data retention. The key stays on your computer and is only read by the app's own server.
+Make a key on [openrouter.ai/keys](https://openrouter.ai/keys), paste it in Settings and pick a model. The app saves the key in `.env.local` on your computer and only its own server reads it. You can also put it there yourself, as in `.env.example`, and restart the app.
+
+OpenRouter charges your account for each answer, at the price shown next to the model. The problem and your code go to OpenRouter and the company behind the model you picked.
 
 ### Your data and backups
 

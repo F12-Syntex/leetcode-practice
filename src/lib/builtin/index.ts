@@ -541,7 +541,7 @@ const BY_SLUG = new Map(PROBLEMS.map((p) => [p.slug, p]));
 
 export const isBuiltIn = (slug: string) => BY_SLUG.has(slug);
 
-/** Written help for the built-in problems, used when Claude isn't set up. */
+/** Written help for the built-in problems, used when AI help isn't set up. */
 export const writtenHelp = (slug: string) => BY_SLUG.get(slug);
 
 export function builtIn(slug: string, now: number): Problem | null {

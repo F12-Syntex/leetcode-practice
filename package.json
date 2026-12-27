@@ -1,6 +1,6 @@
 {
   "name": "leetcode-practice",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "scripts": {
     "predev": "npm run build:extension",
@@ -12,7 +12,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@base-ui/react": "^1.10.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",

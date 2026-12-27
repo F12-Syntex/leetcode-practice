@@ -1,6 +1,6 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import type { Bug, CodeContext, HelpKind, HelpRequest } from "./help";
+import { CoachError, json, stream } from "./openrouter";
 
 const SYSTEM = `You coach one person who is practising LeetCode to get better at algorithms.
 Write plain, direct English in short paragraphs. Use Markdown, with code in fenced blocks. No headings bigger than ###.
@@ -40,38 +40,9 @@ function describe({ title, difficulty, topic, text, lang, code, verdict }: CodeC
     .join("\n\n");
 }
 
-export class CoachError extends Error {}
-
 /** Streams the reply as text. Throws CoachError with a message that can be shown. */
-export async function* coach(
-  request: HelpRequest,
-  signal?: AbortSignal,
-  client?: Anthropic,
-): AsyncGenerator<string> {
-  try {
-    const stream = (client ?? new Anthropic()).beta.messages.stream(
-      {
-        model: "claude-opus-5-6",
-        max_tokens: 16_000,
-        output_config: { effort: request.kind === "review" ? "medium" : "low" },
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: SYSTEM,
-        messages: [{ role: "user", content: buildPrompt(request) }],
-      },
-      { signal },
-    );
-    for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
-    }
-    const { stop_reason } = await stream.finalMessage();
-    if (stop_reason === "refusal") throw new CoachError("Claude declined to answer this one.");
-    if (stop_reason === "max_tokens") throw new CoachError("The answer was cut short. Try again.");
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw explained(error);
-  }
-}
+export const coach = (request: HelpRequest, model: string, signal?: AbortSignal): AsyncGenerator<string> =>
+  stream({ model, system: SYSTEM, prompt: buildPrompt(request), effort: request.kind === "review" ? "medium" : "low" }, signal);
 
 const BUG_SCHEMA = {
   type: "object",
@@ -95,58 +66,25 @@ const BUG_SCHEMA = {
 };
 
 /** Finds the line a failed solution goes wrong on. */
-export async function findBug(context: CodeContext, signal?: AbortSignal, client?: Anthropic): Promise<Bug> {
-  let reply;
-  try {
-    reply = await (client ?? new Anthropic()).beta.messages.create(
-      {
-        model: "claude-opus-5-6",
-        max_tokens: 16_000,
-        output_config: { effort: "medium", format: { type: "json_schema", schema: BUG_SCHEMA } },
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: SYSTEM,
-        messages: [
-          {
-            role: "user",
-            content: `${describe(context, 0, true)}
+export async function findBug(context: CodeContext, model: string, signal?: AbortSignal): Promise<Bug> {
+  const prompt = `${describe(context, 0, true)}
 
 This code failed. Find the first mistake that explains the verdict and the smallest change that puts it right.
-If the approach itself can't work, point at the line where it starts and make the fix the first step of a better one.`,
-          },
-        ],
-      },
-      { signal },
-    );
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw explained(error);
-  }
-  if (reply.stop_reason === "refusal") throw new CoachError("Claude declined to answer this one.");
-  const answer = reply.content.find((b) => b.type === "text")?.text ?? "";
-  const bug = reply.stop_reason === "end_turn" ? parseBug(answer, context.code.split("\n").length) : null;
-  if (!bug) throw new CoachError("Claude's answer couldn't be read. Try again.");
+If the approach itself can't work, point at the line where it starts and make the fix the first step of a better one.`;
+  const answer = await json({ model, system: SYSTEM, prompt, effort: "medium" }, "bug", BUG_SCHEMA, signal);
+  const bug = parseBug(answer, context.code.split("\n").length);
+  if (!bug) throw new CoachError("The model's answer couldn't be read. Try again, or pick another one in Settings.");
   return bug;
 }
 
-/** Null unless every line it names is in the code. */
-export function parseBug(json: string, lines: number): Bug | null {
+/** Null unless every line it names is in the code. Some models wrap the JSON in words or a code block. */
+export function parseBug(text: string, lines: number): Bug | null {
   try {
-    const bug = JSON.parse(json) as Bug;
+    const bug = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as Bug;
     const { from, to } = bug.fix;
     const inside = [bug.line, from, to].every((n) => Number.isInteger(n) && n >= 1 && n <= lines) && from <= to;
-    return inside && bug.question && typeof bug.fix.code === "string" ? bug : null;
+    return inside && bug.question && typeof bug.question === "string" && typeof bug.fix.code === "string" && typeof bug.fix.why === "string" ? bug : null;
   } catch {
     return null;
   }
-}
-
-/** The error as something that can be shown. */
-function explained(error: unknown): CoachError {
-  if (error instanceof CoachError) return error;
-  if (error instanceof Anthropic.AuthenticationError) return new CoachError("Your Anthropic API key was rejected. Check .env.local.");
-  if (error instanceof Anthropic.RateLimitError) return new CoachError("Claude is busy right now. Wait a moment, then try again.");
-  if (error instanceof Anthropic.APIConnectionError) return new CoachError("Couldn't reach Claude. Check your connection.");
-  if (error instanceof Anthropic.APIError) return new CoachError("Claude couldn't answer. Try again.", { cause: error });
-  return new CoachError("AI help isn't set up. Add ANTHROPIC_API_KEY to .env.local, then restart the app.", { cause: error });
 }

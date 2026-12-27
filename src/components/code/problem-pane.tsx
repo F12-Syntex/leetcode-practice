@@ -1,7 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { practice, useApp } from "@/components/shell/app-state";
+import { practice } from "@/components/shell/app-state";
 import { ArrowUpRightIcon } from "@/components/ui/icons";
 import { Dot } from "@/components/ui/marks";
 import type { CodeContext, HelpKind } from "@/lib/ai/help";
@@ -15,7 +16,7 @@ import { ProblemText } from "./problem-text";
 import { useHelp } from "./use-help";
 
 export function ProblemPane({ problem, result, context }: { problem: Problem; result: RunResult | null; context: () => CodeContext }) {
-  const { show } = useApp();
+  const router = useRouter();
   const { answer, ask, close } = useHelp(problem.slug);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +64,7 @@ export function ProblemPane({ problem, result, context }: { problem: Problem; re
             actions={
               !answer.busy && (
                 <>
-                  {answer.needsSetup && <NoteAction onClick={() => show("settings")}>Set up Claude</NoteAction>}
+                  {answer.needsSetup && <NoteAction onClick={() => router.push("/settings")}>Turn it on</NoteAction>}
                   {answer.error && button(answer.kind, "Try again")}
                   {answer.kind === "explain" && !answer.error && !answer.needsSetup && button("breakdown", "Break it down")}
                   <NoteAction quiet onClick={close}>Got it</NoteAction>

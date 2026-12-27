@@ -34,7 +34,7 @@ it("knows the extension by the id its key gives it", () => {
 
 const context = { title: "T", difficulty: "Easy", topic: "Stack", text: "n <= 10^5", lang: "python3", code: "a = 1\nb = 2", verdict: "Wrong Answer" } as const;
 
-it("gives Claude the problem, the verdict and the line that was asked about", () => {
+it("gives the AI the problem, the verdict and the line that was asked about", () => {
   const prompt = buildPrompt({ ...context, kind: "line", line: 2 });
   expect(prompt).toContain("n <= 10^5");
   expect(prompt).toContain("a = 1\n>>> b = 2");
