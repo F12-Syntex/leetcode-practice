@@ -6,7 +6,7 @@ import { practice, SETTINGS, store } from "@/components/shell/app-state";
 import { BarTitle, Message, Screen } from "@/components/shell/screen";
 import { Button, buttonClass } from "@/components/ui/button";
 import { LeetCodeError } from "@/lib/leetcode/error";
-import type { Problem } from "@/lib/types";
+import type { Attempt, Problem } from "@/lib/types";
 import { CodeSkeleton } from "./code-skeleton";
 import { Workspace, type Tab } from "./workspace";
 
@@ -59,6 +59,8 @@ export interface Start {
   code: string;
   /** Which tab is open. */
   tab?: Tab;
+  /** A review that was open for this code. */
+  review?: Attempt;
 }
 
 /** Works out which language and code to start from, then hands over to the workspace. */

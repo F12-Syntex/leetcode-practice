@@ -20,6 +20,8 @@ interface Props {
   /** The code can be run in the app. */
   runs: boolean;
   onAct: (act: Act) => void;
+  /** Writes the review's version of these lines into the code. Null without a review. */
+  onRewrite: (() => void) | null;
   onComment: () => void;
   onCut: () => void;
   onCopy: () => void;
@@ -29,7 +31,7 @@ interface Props {
 export const linesOf = ({ from, to }: { from: number; to: number }) => (from === to ? `Line ${from}` : `Lines ${from} to ${to}`);
 
 /** What can be done with the lines that are highlighted, where they were right-clicked. */
-export function CodeMenu({ spot, open, onClose, ai, runs, onAct, onComment, onCut, onCopy, editor }: Props) {
+export function CodeMenu({ spot, open, onClose, ai, runs, onAct, onRewrite, onComment, onCut, onCopy, editor }: Props) {
   const { x, y, picked } = spot;
   const anchor = useMemo(() => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }), [x, y]);
   return (
@@ -40,6 +42,7 @@ export function CodeMenu({ spot, open, onClose, ai, runs, onAct, onComment, onCu
             {(ai || runs) && (
               <>
                 <MenuGroup label={linesOf(picked)}>
+                  {onRewrite && <MenuAction onClick={onRewrite}>Rewrite it</MenuAction>}
                   {ai && <MenuAction onClick={() => onAct("explain")}>Explain</MenuAction>}
                   {ai && <MenuAction onClick={() => onAct("simplify")}>Simplify</MenuAction>}
                   {runs && <MenuAction onClick={() => onAct("values")}>See the values</MenuAction>}

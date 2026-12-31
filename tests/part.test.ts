@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Trace } from "@/lib/run/moments";
-import { indentLike, level, swap } from "@/lib/teach/lines";
+import { applyEdits, editView, indentLike, level } from "@/lib/teach/lines";
 import { readExplained, readSimplified, roundsOf, sameResults } from "@/lib/teach/part";
 
 const LINES = "        if x in seen:\n            return True";
@@ -24,8 +24,15 @@ it("sees the same lines again as nothing to change", () => {
   expect(readSimplified(JSON.stringify({ code: LINES, say: "It's fine." }), LINES).code).toBe("");
 });
 
-it("swaps lines for others", () => {
-  expect(swap("a\nb\nc\nd", 2, 3, "x")).toBe("a\nx\nd");
+it("makes several edits at once, and leaves no empty line where some went", () => {
+  expect(applyEdits("a\nb\nc\nd", [{ from: 1, to: 1, code: "x\na" }, { from: 2, to: 3, code: "" }])).toBe("x\na\nd");
+});
+
+it("shows an edit as lines that go and lines that come", () => {
+  expect(editView("class A:\nb", { from: 1, to: 1, code: "import x\nclass A:" })).toEqual({ gone: [], added: [{ after: 0, code: "import x" }] });
+  expect(editView("a\nb\nc\nd", { from: 2, to: 4, code: "x\ny\nd" })).toEqual({ gone: [2, 3], added: [{ after: 3, code: "x\ny" }] });
+  expect(editView("a\nb\nc", { from: 2, to: 3, code: "" })).toEqual({ gone: [2, 3], added: [] });
+  expect(editView("a\nb\nc", { from: 2, to: 2, code: "z" })).toEqual({ gone: [2], added: [{ after: 2, code: "z" }] });
 });
 
 it("turns away simpler lines that do something else, also when both are wrong", () => {

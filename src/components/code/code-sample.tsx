@@ -4,7 +4,6 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { highlightCode } from "@lezer/highlight";
 import { useEffect, useState } from "react";
-import { cx } from "@/components/ui/cx";
 import { CopyButton } from "./copy-button";
 import { highlight } from "./editor-theme";
 import { languageSupport } from "./languages";
@@ -35,40 +34,32 @@ function usePieces(code: string, langSlug: string): Piece[] {
 
 const draw = (pieces: Piece[]) => pieces.map(([text, classes], i) => (classes ? <span key={i} className={classes}>{text}</span> : text));
 
-interface LinesProps {
-  code: string;
-  langSlug: string;
-  label: string;
-  /** The number of the first line. */
-  first?: number;
-  /** Without line numbers there is more room for the code. */
-  bare?: boolean;
-  /** The step colour of each line, by its place in the code. Zero for none. */
-  colors?: number[];
-}
-
-/** Code with its line numbers, and a colour on the lines that belong to something. */
-export function CodeLines({ code, langSlug, label, first = 1, bare, colors = [] }: LinesProps) {
+function byLine(pieces: Piece[]): Piece[][] {
   const lines: Piece[][] = [[]];
-  for (const [text, classes] of usePieces(code, langSlug)) {
+  for (const [text, classes] of pieces) {
     text.split("\n").forEach((part, i) => {
       if (i) lines.push([]);
       if (part) lines.at(-1)!.push([part, classes]);
     });
   }
-  return (
-    <pre tabIndex={0} aria-label={label} className="overflow-x-auto rounded-[9px] bg-(--code-bg) py-2 font-code text-[13px] leading-[1.6] text-(--code-fg) shadow-[inset_0_0_0_1px_var(--app-line)]">
-      <code className="grid w-max min-w-full">
-        {lines.map((pieces, i) => (
-          <span key={i} data-step={colors[i] || undefined} className={cx("flex pr-3", bare && "pl-3", colors[i] > 0 && "cm-tint")}>
-            {!bare && <span aria-hidden className="w-9 shrink-0 pr-3 text-right text-(--code-gutter) tabular-nums select-none">{first + i}</span>}
-            <span className="whitespace-pre">{pieces.length ? draw(pieces) : " "}</span>
-          </span>
-        ))}
-      </code>
-    </pre>
-  );
+  return lines;
 }
+
+/** New lines among the ones in the editor. */
+export const AddedLines = ({ code, langSlug }: { code: string; langSlug: string }) =>
+  byLine(usePieces(code, langSlug)).map((pieces, i) => (
+    <div key={i}>
+      <span className="sr-only">New: </span>
+      {draw(pieces)}
+    </div>
+  ));
+
+/** A piece of code to read. */
+export const CodeLines = ({ code, langSlug, label }: { code: string; langSlug: string; label: string }) => (
+  <pre tabIndex={0} aria-label={label} className="overflow-x-auto rounded-[9px] bg-(--code-bg) px-3 py-2 font-code text-[13px] leading-[1.6] text-(--code-fg) shadow-[inset_0_0_0_1px_var(--app-line)]">
+    <code>{draw(usePieces(code, langSlug))}</code>
+  </pre>
+);
 
 /** A few lines of code to read or copy. */
 export function CodeSample({ code, langSlug }: { code: string; langSlug: string }) {

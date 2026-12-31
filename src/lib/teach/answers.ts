@@ -1,4 +1,3 @@
-import { sameCode } from "./lines";
 import { readPicture, type PicturePlan } from "./picture";
 
 /** Why an answer can't be used, in words the model can act on. */
@@ -152,59 +151,6 @@ export function readHow(answer: string): How {
   const how = { say: text(raw.say), code: code(raw.code), watch: text(raw.watch) };
   need(how.say, `"say" was missing.`);
   return how;
-}
-
-export interface Change {
-  /** The lines of yours that change. */
-  from: number;
-  to: number;
-  title: string;
-  why: string;
-  /** What takes their place. Empty when they just go. */
-  code: string;
-  /** Where that is in the better code, by line number. Empty when it isn't in there word for word. */
-  lines: number[];
-}
-
-/** What could be better about a solution that works. */
-export interface Review {
-  verdict: string;
-  /** Empty unless a faster way is known. */
-  slow: string;
-  good: string[];
-  /** The whole solution, improved. Empty when nothing is worth changing. */
-  better: string;
-  changes: Change[];
-  compare: { pick: "this" | "other" | "same"; say: string } | null;
-}
-
-/** Where a few lines are in some code, by line number. Indents don't count. */
-function linesOf(part: string, whole: string): number[] {
-  const a = part.split("\n").map((l) => l.trim()).filter(Boolean);
-  const b = whole.split("\n").flatMap((l, i) => (l.trim() ? [{ text: l.trim(), n: i + 1 }] : []));
-  const at = a.length ? b.findIndex((_, i) => a.every((l, k) => b[i + k]?.text === l)) : -1;
-  return at < 0 ? [] : b.slice(at, at + a.length).map((l) => l.n);
-}
-
-export function readReview(answer: string, mine: string): Review {
-  const raw = json(answer);
-  const count = mine.split("\n").length;
-  const better = code(raw.better);
-  const changes = list(raw.changes)
-    .filter((c) => Number.isInteger(c.from) && Number.isInteger(c.to) && (c.from as number) >= 1 && (c.from as number) <= (c.to as number) && (c.to as number) <= count && text(c.title) && text(c.why))
-    .map((c) => ({ from: c.from as number, to: c.to as number, title: text(c.title), why: text(c.why), code: code(c.code), lines: linesOf(code(c.code), better) }))
-    .slice(0, 6);
-  const verdict = text(raw.verdict);
-  need(verdict, `"verdict" was missing.`);
-  need(!changes.length || better, `"better" was empty, but there are changes.`);
-  need(changes.length || !better || sameCode(better, mine), `"better" is different from their code, but no change says how.`);
-  const c = object(raw.compare);
-  const pick = c.pick === "this" || c.pick === "other" || c.pick === "same" ? c.pick : null;
-  return {
-    verdict, slow: text(raw.slow), changes, better: changes.length ? better : "",
-    good: (Array.isArray(raw.good) ? raw.good : []).map(text).filter(Boolean).slice(0, 3),
-    compare: pick && text(c.say) ? { pick, say: text(c.say) } : null,
-  };
 }
 
 export function readVerdict(answer: string, parts: number): Verdict {

@@ -199,18 +199,21 @@ If the verdict says that the solution was accepted, answer anything. Otherwise t
 ${JSON_ONLY}
 {
   "verdict": "",
+  "time": "",
   "slow": "",
   "good": [""],
-  "better": "",
-  "changes": [{"from", "to", "title", "why", "code"}],
+  "changes": [{"title", "why", "edits": [{"from", "to", "code"}]}],
   "compare": null
 }
-- "verdict": the honest answer to "is this a good solution?" in one sentence of at most 20 words. If it is long-winded or clumsy, say so and name the main reason. If nothing is worth changing, say it is good as it is. Don't praise it for working.
-- "slow": only when a known way has a better time complexity. One or two sentences: how long theirs takes, which line causes it, and what is possible. Otherwise "". Extra passes that don't change the complexity are not slow.
+- "verdict": the honest answer to "is this a good solution?" in one or two sentences of at most 24 words together. Judge the idea first, and then how it is written. If it is long-winded or clumsy, say so and name the main reason. If nothing is worth changing, say it is good as it is. Don't praise it for working.
+- "time": how long their code takes as it is, only the formula, such as "O(n)".
+- "slow": only when a known way has a better time complexity. One or two sentences: which line makes theirs slow, and what is possible. Otherwise "". Extra passes that don't change the complexity are not slow.
 - "good": one to three things this code really does well, a few words each. [] if there are none.
-- "better": the whole solution with every change made, ready to submit, in the same language, with the same class and method. Keep their approach unless another is faster or clearly simpler. Don't put comments in it. On LeetCode "Python" is Python 2 and "Python3" is Python 3.
-- "changes": what is different in "better", at most five, the one that matters most first. Together they cover every difference. "from" and "to" are the lines of theirs that change. "title" says what to do in two to six words, such as "Compare the dictionaries directly". "why" is one or two sentences on what they gain, naming the language feature or technique. If lines can go, say why they were never needed. "code" is what takes the place of those lines, copied letter for letter from "better", or "" when the lines just go.
-Only suggest what makes it faster, shorter or clearer in a way most engineers would agree on. Leave out matters of taste, type hints and comments. If nothing is worth changing, "changes" is [] and "better" is "".
+- "changes": at most five improvements, the one that matters most first. "title" says what to do in two to six words, such as "Compare the dictionaries directly". "why" is one or two sentences on what they gain, naming the language feature or technique. If lines can go, say why they were never needed.
+- "edits": every place that this one improvement touches. "from" and "to" are their line numbers. "code" is what takes the place of those whole lines, with the same indents, or "" when the lines just go. To add a line, take the line beside it and give both. Don't put comments in it.
+They use the changes one at a time and can skip any of them, so each has to work when only that one is made to the code as it is above. Use the names that the code has now, also when another change gives something a better name. An improvement that needs edits in three places has three edits. No line can be in two changes: when two of them need the same line, make them one change, or leave the smaller one out. The app runs the code with each change made.
+When another approach is faster or clearly simpler, the first change is that approach, and takes the place of all the lines it needs. Otherwise keep theirs. On LeetCode "Python" is Python 2 and "Python3" is Python 3. LeetCode imports the usual modules for Python by itself, so names such as Counter and defaultdict can be used without an import.
+Only suggest what makes it faster, shorter or clearer in a way most engineers would agree on. Leave out matters of taste, type hints and comments. If nothing is worth changing, "changes" is [].
 - "compare": null, unless another solution of theirs is given. Then {"pick", "say"}. "pick" is "this" when the code under review is the better approach, "other" when the other one is, and "same" when neither is. They can be in different languages, so judge the approach and not the language or the milliseconds. "say" is one or two sentences on why, and names what the weaker one could learn from the other.`,
 };
 

@@ -41,8 +41,39 @@ export const level = (code: string) => code.split("\n").map((l) => l.slice(inden
 /** Lines `from` to `to` of some code. */
 export const cut = (code: string, from: number, to: number) => code.split("\n").slice(from - 1, to).join("\n");
 
-/** The code with other lines in that place. */
-export const swap = (code: string, from: number, to: number, lines: string) => code.split("\n").toSpliced(from - 1, to - from + 1, lines).join("\n");
+/** Lines `from` to `to`, and what takes their place. Empty when they just go. */
+export interface Edit {
+  from: number;
+  to: number;
+  code: string;
+}
+
+/** The code with every edit made. They can't share a line. */
+export function applyEdits(code: string, edits: Edit[]): string {
+  const lines = code.split("\n");
+  for (const e of edits.toSorted((a, b) => b.from - a.from)) lines.splice(e.from - 1, e.to - e.from + 1, ...(e.code ? e.code.split("\n") : []));
+  return lines.join("\n");
+}
+
+/** What an edit looks like on the code: the lines that go, and the new ones under the line they come after. Zero is above the first. */
+export function editView(code: string, { from, to, code: next }: Edit): { gone: number[]; added: { after: number; code: string }[] } {
+  const old = code.split("\n").slice(from - 1, to);
+  const now = next ? next.split("\n") : [];
+  const pairs = pairUp(old, now);
+  const kept = new Set(pairs);
+  const added: { after: number; code: string }[] = [];
+  let run: string[] = [];
+  const put = (before: number) => {
+    if (run.length) added.push({ after: from + before - 2, code: run.join("\n") });
+    run = [];
+  };
+  pairs.forEach((n, i) => {
+    if (n) put(n);
+    else run.push(now[i]);
+  });
+  put(old.length + 1);
+  return { gone: old.flatMap((_, i) => (kept.has(i + 1) ? [] : [from + i])), added };
+}
 
 /** New lines with the indent of the ones they replace, when they came without any. */
 export function indentLike(old: string, lines: string): string {

@@ -51,7 +51,6 @@ const theme = EditorView.theme({
   "[data-changed] & .cm-badLine:not(.cm-step)": { "--fill": "transparent" },
   ".cm-join": { fill: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", transition: "d 200ms" },
   ".cm-card": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), var(--code-bg))" },
-  ".cm-tint": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", boxShadow: "inset 3px 0 0 var(--step)" },
   ".cm-number": { backgroundColor: "var(--step)", color: "var(--app-on-step)" },
   "&": { height: "100%", fontSize: "var(--code-size)", backgroundColor: "var(--code-bg)", color: "var(--code-fg)" },
   "&.cm-focused": { outline: "none" },
@@ -66,6 +65,13 @@ const theme = EditorView.theme({
   ".cm-back > *, .cm-back": { color: "var(--code-gutter)" },
   ".cm-back span": { color: "inherit !important", fontWeight: "inherit !important" },
   ".cm-line.cm-look:not(.cm-step)": { "--fill": "var(--app-mark)", boxShadow: "inset 2px 0 0 var(--app-mark-strong)" },
+  ".cm-gone, .cm-gone span": { color: "var(--code-gutter) !important", fontWeight: "inherit !important" },
+  ".cm-gone": { textDecoration: "line-through", textDecorationColor: "var(--app-mute)" },
+  // New lines that aren't in the code yet, drawn as if they were.
+  ".cm-added > div": {
+    "--step": "var(--app-mark-strong)", padding: "0 16px 0 6px", whiteSpace: "pre", minHeight: "1.65em", boxShadow: "inset 3px 0 0 var(--step)",
+    backgroundImage: "linear-gradient(color-mix(in srgb, var(--step) 16%, transparent) 0 0)", backgroundSize: "var(--band) 100%", backgroundRepeat: "no-repeat",
+  },
   ".cm-held": { marginLeft: "18px", display: "inline-flex", gap: "12px", fontFamily: "var(--font-sans)", fontSize: "13px", color: "var(--app-mute)", whiteSpace: "nowrap" },
   ".cm-held b": { fontFamily: "var(--font-code)", fontWeight: "600", color: "var(--app-fg)" },
   ".cm-look .cm-held, .cm-look .cm-held b": { color: "var(--app-mark-ink)" },

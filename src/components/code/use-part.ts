@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeContext } from "@/lib/ai/help";
 import { runHere, runsHere, traceHere } from "@/lib/run";
 import { readHow, type How } from "@/lib/teach/answers";
-import { cut, swap } from "@/lib/teach/lines";
+import { applyEdits, cut } from "@/lib/teach/lines";
 import { readExplained, readSimplified, roundsOf, sameResults, type Explained, type Round, type Simplified } from "@/lib/teach/part";
 import type { Problem } from "@/lib/types";
 import { askFor, messageOf } from "./ask-ai";
@@ -69,7 +69,7 @@ export function usePart(problem: Problem, lang: string, context: () => CodeConte
         { ...request, kind: act },
         async (text) => {
           const read = readSimplified(text, lines);
-          same = read.code !== "" && before !== null && sameResults(await before, await runHere(problem, lang, swap(code, from, to, read.code)), problem.anyOrder);
+          same = read.code !== "" && before !== null && sameResults(await before, await runHere(problem, lang, applyEdits(code, [{ from, to, code: read.code }])), problem.anyOrder);
           return read;
         },
         { signal },

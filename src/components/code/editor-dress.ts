@@ -15,6 +15,8 @@ export interface Dress {
   /** The colour of the step each line belongs to, by line number. Zero for none. */
   steps: number[];
   held: Held[];
+  /** Lines that would go, crossed out. */
+  gone: number[];
   /** How often each line ran, by line number. */
   counts: number[] | null;
 }
@@ -54,6 +56,12 @@ function decorate(d: Dress, doc: Text): DecorationSet {
   if (d.look) on(d.look, "cm-look");
   if (d.focus) for (let n = 1; n <= doc.lines; n++) if (!d.focus.includes(n)) on(n, "cm-back");
   d.steps.forEach((color, n) => color && n <= doc.lines && marks.push(Decoration.line({ class: color === REVIEWED && !doc.line(n).text.trim() ? "cm-step cm-gap" : "cm-step", attributes: { "data-step": String(color) } }).range(doc.line(n).from)));
+  for (const n of d.gone) {
+    if (n < 1 || n > doc.lines) continue;
+    const { from, to, text } = doc.line(n);
+    // Not through the indent.
+    if (text.trim()) marks.push(Decoration.mark({ class: "cm-gone" }).range(from + text.length - text.trimStart().length, to));
+  }
   for (const h of d.held) if (h.line >= 1 && h.line <= doc.lines) marks.push(Decoration.widget({ widget: new HeldWidget(h), side: 1 }).range(doc.line(h.line).to));
   return Decoration.set(marks, true);
 }

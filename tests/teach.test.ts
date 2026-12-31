@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readHow, readPlay, readReview, readSpeed, readVerdict, readSteps, readWhy, readDrawing, Unusable } from "@/lib/teach/answers";
+import { readHow, readPlay, readSpeed, readVerdict, readSteps, readWhy, readDrawing, Unusable } from "@/lib/teach/answers";
 import { wordsIn } from "@/lib/glossary";
 import { allWords, filmOf, readEarly, readMake, readMeet, readSimpler, readThink } from "@/lib/teach/lesson";
 import { draw, type PicturePlan } from "@/lib/teach/picture";
@@ -141,17 +141,4 @@ it("tells the AI only what changed on each line", () => {
   const text = digest(run(WRONG_WINDOW).cases[0], 5);
   expect(text).toContain("line 2: s = abcabcbb, last = {}");
   expect(text).toMatch(/and \d+ more$/);
-});
-
-it("reads a review and finds each change in the better code", () => {
-  const mine = "def f(a, b):\n    n = len(a)\n    if a == b:\n        return True\n    return False";
-  const better = "def f(a, b):\n    return a == b";
-  const change = { from: 3, to: 5, title: "Return it", why: "It is a boolean.", code: "return a == b" };
-  const read = (x: object) => readReview(JSON.stringify({ verdict: "Too long.", better, changes: [change], ...x }), mine);
-  expect(read({ good: ["Clear", 3], compare: { pick: "other", say: "It is shorter." } })).toMatchObject({ slow: "", good: ["Clear"], changes: [{ lines: [2] }], compare: { pick: "other" } });
-  expect(read({ changes: [change, { from: 2, to: 9, title: "x", why: "y" }] }).changes).toHaveLength(1);
-  expect(read({ better: "", changes: [] }).better).toBe("");
-  expect(() => read({ better: "" })).toThrow("better");
-  expect(() => read({ changes: [] })).toThrow("no change");
-  expect(() => read({ verdict: "" })).toThrow(Unusable);
 });

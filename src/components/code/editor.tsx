@@ -16,6 +16,8 @@ import { createPortal } from "react-dom";
 import { JOIN, look, REVIEWED } from "./editor-theme";
 import { EDGE, Float, FLOAT, FLOAT_FROM } from "./float";
 import type { Signature } from "@/lib/types";
+import type { Edit } from "@/lib/teach/lines";
+import { AddedLines } from "./code-sample";
 import { useEscape } from "@/components/ui/use-escape";
 import { countFound, FindBar, type Found } from "./find-bar";
 import { countGutter, dressed, dressField, type Dress } from "./editor-dress";
@@ -30,8 +32,8 @@ export interface EditorHandle {
   mistake: () => number;
   /** You are typing, and steps have no room beside the code, so new ones would push it around. */
   crowded: () => boolean;
-  /** Swaps lines `from` to `to` for other code. It can be undone. */
-  replaceLines: (from: number, to: number, code: string) => void;
+  /** Swaps some lines for others, as one change that can be undone. */
+  apply: (edits: Edit[]) => void;
   replaceAll: (code: string) => void;
   find: () => void;
   closeFind: () => void;
@@ -78,6 +80,8 @@ interface EditorProps {
   /** What the lines themselves show, for the AI help. */
   dress: Dress | null;
   cards: Card[];
+  /** Lines that would come after these ones. Zero is above the first. */
+  added: { after: number; code: string }[];
   onChange: (code: string) => void;
   onRun: () => void;
   onSubmit: () => void;
@@ -147,15 +151,21 @@ const under = (place: typeof placeNote, side: number) => StateField.define<Decor
 const noteField = under(placeNote, 2);
 const askField = under(placeAsk, 1);
 
-const placeCards = StateEffect.define<{ line: number; under: boolean; host: HTMLElement }[]>();
+interface Between {
+  line: number;
+  under: boolean;
+  host: HTMLElement;
+}
+const placeCards = StateEffect.define<Between[]>();
+const placeAdded = StateEffect.define<Between[]>();
 
 /** Cards above or under their lines, for when there is no room beside them. */
-const cardField = StateField.define<DecorationSet>({
+const between = (place: typeof placeCards) => StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(marks, tr) {
     marks = marks.map(tr.changes);
     for (const e of tr.effects) {
-      if (!e.is(placeCards)) continue;
+      if (!e.is(place)) continue;
       const { doc } = tr.state;
       marks = Decoration.set(e.value.map(({ line, under, host }) => {
         const at = doc.line(Math.max(1, Math.min(line, doc.lines)));
@@ -166,6 +176,9 @@ const cardField = StateField.define<DecorationSet>({
   },
   provide: (f) => EditorView.decorations.from(f),
 });
+
+const cardField = between(placeCards);
+const addedField = between(placeAdded);
 
 /** The narrowest a card can be, and the room that is nice to have between it and the code. */
 const CARD = 290;
@@ -248,7 +261,7 @@ const unfoldAt = (state: EditorState, line: number | "end") => {
   return open;
 };
 
-export function Editor({ ref, initial, lang, signature, prefs, note, children, dress, cards, onChange, onRun, onSubmit, onAsk, onMenu, ask }: EditorProps) {
+export function Editor({ ref, initial, lang, signature, prefs, note, children, dress, cards, added, onChange, onRun, onSubmit, onAsk, onMenu, ask }: EditorProps) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const text = useRef(initial);
@@ -300,7 +313,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
           counting.current.of([]), lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true, wholeWords: true }),
-          guides, look, dressField, cardField, askField, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
+          guides, look, dressField, addedField, cardField, askField, noteField, roomBelow, language.current.of([]), wrapping.current.of([]), measured.current.of([]),
           search({
             top: true,
             createPanel: (view) => {
@@ -411,6 +424,17 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     return () => resized.disconnect();
   }, [hosts]);
 
+  const coming = added.map((a) => a.after).join();
+  const addedHosts = useMemo(() => (coming ? coming.split(",").map((n) => ({ line: Number(n) || 1, under: n !== "0", host: newHost("cm-added") })) : []), [coming]);
+  const addedCode = added.map((a) => a.code).join("\n");
+  useEffect(() => {
+    const v = view.current;
+    v?.dispatch({ effects: placeAdded.of(addedHosts) });
+    // They are drawn just after this, and then everything below has moved.
+    const frame = requestAnimationFrame(() => v?.dispatch({ effects: measured.current.reconfigure(EditorView.theme({})) }));
+    return () => cancelAnimationFrame(frame);
+  }, [addedHosts, addedCode]);
+
   useEscape(find !== null, () => find && closeSearchPanel(find.view));
 
   const line = note?.line;
@@ -450,9 +474,15 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
         return at ? view.current!.state.doc.lineAt(at.from).number : 0;
       },
       crowded: () => !wide && (view.current?.hasFocus ?? false),
-      replaceLines: (from, to, code) => {
+      apply: (edits) => {
         const doc = view.current?.state.doc;
-        if (doc) set(doc.line(from).from, doc.line(Math.min(to, doc.lines)).to, code);
+        if (!doc) return;
+        const changes = edits.map(({ from, to, code }) => {
+          const [start, end] = [doc.line(from).from, doc.line(Math.min(to, doc.lines)).to];
+          // Lines that only go take their line break with them.
+          return code ? { from: start, to: end, insert: code } : { from: end === doc.length ? Math.max(0, start - 1) : start, to: Math.min(doc.length, end + 1) };
+        });
+        view.current?.dispatch({ changes, annotations: Transaction.userEvent.of("input") });
       },
       replaceAll: all,
       find: () => view.current && openSearchPanel(view.current),
@@ -487,6 +517,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       {find && createPortal(<FindBar view={find.view} found={find.found} />, find.host)}
       {note && createPortal(children, host)}
       {ask && createPortal(ask.box, askHost)}
+      {added.map((a, i) => addedHosts[i] && createPortal(<AddedLines code={a.code} langSlug={lang} />, addedHosts[i].host, `added-${i}`))}
       {floating ? null : inMargin ? <Margin view={view} host={margin} cards={cards} placeRef={placeMargin} /> : cards.map((c, i) => hosts[i] && createPortal(c.node, hosts[i].host, c.key))}
     </>
   );

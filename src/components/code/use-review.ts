@@ -4,20 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { practice, store } from "@/components/shell/app-state";
 import type { CodeContext } from "@/lib/ai/help";
 import { ago, languageName } from "@/lib/format";
-import { isSure, runHere, runsHere } from "@/lib/run";
+import { runHere, runsHere } from "@/lib/run";
 import { describeInput } from "@/lib/run/cases";
-import { readReview, Unusable, type Review } from "@/lib/teach/answers";
+import { Unusable } from "@/lib/teach/answers";
 import { sameCode } from "@/lib/teach/lines";
+import { proven, readReview, type Review } from "@/lib/teach/review";
 import type { Attempt, Problem, RunResult } from "@/lib/types";
 import { askFor, messageOf } from "./ask-ai";
-
-export type View = "improve" | "code" | "good" | "compare";
 
 export interface Reviewed {
   /** The try it is about. */
   attempt: Attempt;
-  /** Its code was in the editor when the review was asked for, so the lines are there to point at. */
-  inEditor: boolean;
   review: Review | null;
   /** What it was compared with. */
   other: Attempt | null;
@@ -26,25 +23,30 @@ export interface Reviewed {
   error: string;
 }
 
-/** Runs the better code on the examples. False when there is nowhere to run it. Throws Unusable when it's wrong. */
-async function works(problem: Problem, lang: string, code: string, connected: boolean): Promise<boolean> {
-  const here = runsHere(problem, lang) ? await runHere(problem, lang, code) : null;
-  let result: RunResult;
-  if (here && isSure(lang, here)) result = here;
-  else if (!connected) return false;
-  else {
-    try {
-      result = await practice.runThere(problem, lang, code);
-    } catch {
-      // LeetCode couldn't be reached, which says nothing about the code.
-      return false;
-    }
-  }
-  if (result.error) throw new Unusable(`The code in "better" stopped with "${result.error}".`);
+const check = (result: RunResult, problem: Problem) => {
+  if (result.error) throw new Unusable(`The code with the changes made stopped with "${result.error}".`);
   const wrong = result.cases.findIndex((c) => c.ok === false);
   const input = problem.cases[wrong]?.input;
-  if (wrong >= 0) throw new Unusable(`The code in "better" gives ${result.cases[wrong].got}${input ? ` for ${describeInput(input, problem.signature)}` : ""}, and it should give ${result.cases[wrong].expected}.`);
-  return result.ok;
+  if (wrong >= 0) throw new Unusable(`The code with the changes made gives ${result.cases[wrong].got}${input ? ` for ${describeInput(input, problem.signature)}` : ""}, and it should give ${result.cases[wrong].expected}.`);
+};
+
+/** Runs the changes on the examples. In the app each one is tried, and those that don't work are left out. Otherwise LeetCode runs all of them together, once. */
+async function tryOut(problem: Problem, lang: string, mine: string, review: Review, connected: boolean): Promise<{ review: Review; ran: boolean }> {
+  if (!review.better) return { review, ran: false };
+  // When their own code doesn't run here, that says something about the app and not about the changes.
+  if (runsHere(problem, lang) && (await runHere(problem, lang, mine)).ok) {
+    return { review: await proven(review, mine, async (code) => check(await runHere(problem, lang, code), problem)), ran: true };
+  }
+  if (!connected) return { review, ran: false };
+  let result: RunResult;
+  try {
+    result = await practice.runThere(problem, lang, review.better);
+  } catch {
+    // LeetCode couldn't be reached, which says nothing about the code.
+    return { review, ran: false };
+  }
+  check(result, problem);
+  return { review, ran: result.ok };
 }
 
 /** The last other solution that was accepted, in any language. */
@@ -56,32 +58,28 @@ export function useReview(problem: Problem) {
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   /** The code reviewed last, for the line that says what was read. */
   const [seen, setSeen] = useState<{ code: string; at: number } | null>(null);
-  /** Which improvement is shown, and which part of the review. */
+  /** The improvement whose lines are lit up. -1 is none of them. */
   const [at, setAt] = useState(0);
-  const [view, setView] = useState<View>("improve");
+  /** That improvement is written into the code, to use or not. */
+  const [rewriting, setRewriting] = useState(false);
   const stop = useRef<AbortController | null>(null);
 
-  const close = useCallback(() => {
-    stop.current?.abort();
-    setReviewed(null);
-  }, []);
   useEffect(() => () => stop.current?.abort(), []);
 
   const start = useCallback(
-    async (attempt: Attempt, context: Omit<CodeContext, "code" | "lang" | "verdict">, connected: boolean, inEditor: boolean) => {
+    async (attempt: Attempt, context: Omit<CodeContext, "code" | "lang" | "verdict">, connected: boolean) => {
       stop.current?.abort();
       const control = new AbortController();
       stop.current = control;
       const { code, lang } = attempt;
       const say = (r: Partial<Reviewed>) => {
         if (control.signal.aborted) return;
-        setReviewed({ attempt, inEditor, review: null, other: null, ran: false, error: "", ...r });
-        if (!r.review) return;
-        setSeen({ code, at: Date.now() });
-        setView(r.review.changes.length ? "improve" : r.review.good.length ? "good" : "compare");
+        setReviewed({ attempt, review: null, other: null, ran: false, error: "", ...r });
+        if (r.review) setSeen({ code, at: Date.now() });
       };
       say({});
       setAt(0);
+      setRewriting(false);
       try {
         const attempts = await store.attempts(slug);
         const kept = await store.review(slug, lang, code);
@@ -95,17 +93,13 @@ export function useReview(problem: Problem) {
         const other = otherOf(attempts, attempt);
         const about = other ? `${languageName(other.lang)}, from ${ago(other.submittedAt, Date.now())}:\n${other.code}` : "";
         const verdict = [attempt.verdict, attempt.runtime, attempt.memory].filter(Boolean).join(", ");
-        let ran = false;
-        const { value: review, answer } = await askFor(
+        const { value: { review, ran } } = await askFor(
           { ...context, kind: "review", lang: languageName(lang), code, verdict, about },
-          async (text) => {
-            const read = readReview(text, code);
-            ran = read.better ? await works(problem, lang, read.better, connected) : false;
-            return read;
-          },
+          (text) => tryOut(problem, lang, code, readReview(text, code), connected),
           { signal: control.signal },
         );
-        await store.saveTaught({ slug, kind: "review", lang: `${lang}:${attempt.id}`, code, answer, at: Date.now(), other: other?.id ?? null, ran });
+        // Kept as it was settled, so the changes that didn't work don't come back.
+        await store.saveTaught({ slug, kind: "review", lang: `${lang}:${attempt.id}`, code, answer: JSON.stringify(review), at: Date.now(), other: other?.id ?? null, ran });
         say({ review, other, ran });
       } catch (error) {
         say({ error: messageOf(error) });
@@ -114,5 +108,5 @@ export function useReview(problem: Problem) {
     [slug, problem],
   );
 
-  return { reviewed, seen, at, setAt, view, setView, start, close };
+  return { reviewed, seen, at, setAt, rewriting, setRewriting, start };
 }

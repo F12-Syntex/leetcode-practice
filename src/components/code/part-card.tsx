@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
 import { QuietTabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { TextField } from "@/components/ui/text-field";
 import { cut, level } from "@/lib/teach/lines";
@@ -55,7 +56,7 @@ export function PartCard({ state, now, langSlug, ai, runs, onAct, onUse, onClose
             {error && <p className="text-bad">{error}</p>}
             {answer?.act === "explain" && <Explanation {...answer} />}
             {answer?.act === "simplify" && (
-              <Simpler answer={answer} yours={cut(part.code, part.from, part.to)} langSlug={langSlug} onUse={now ? () => onUse(answer.value.code) : null} />
+              <Simpler answer={answer} yours={cut(part.code, part.from, part.to)} langSlug={langSlug} onClose={onClose} onUse={now ? () => onUse(answer.value.code) : null} />
             )}
             {answer?.act === "values" && <Values {...answer} />}
             {answer?.act === "ask" && (
@@ -96,7 +97,7 @@ const Explanation = ({ value: { does, bits, watch } }: Extract<Answer, { act: "e
 
 const count = (code: string) => code.split("\n").filter((l) => l.trim()).length;
 
-function Simpler({ answer: { value, same }, yours, langSlug, onUse }: { answer: Extract<Answer, { act: "simplify" }>; yours: string; langSlug: string; onUse: (() => void) | null }) {
+function Simpler({ answer: { value, same }, yours, langSlug, onUse, onClose }: { answer: Extract<Answer, { act: "simplify" }>; yours: string; langSlug: string; onUse: (() => void) | null; onClose: () => void }) {
   const [before, after] = [count(yours), count(value.code)];
   return (
     <>
@@ -104,9 +105,11 @@ function Simpler({ answer: { value, same }, yours, langSlug, onUse }: { answer: 
       <p className="text-pretty"><Words>{value.say}</Words></p>
       {value.code && (
         <>
-          <div className="max-h-[min(36vh,340px)] overflow-y-auto rounded-[9px]"><CodeLines bare code={level(value.code)} langSlug={langSlug} label="Simpler" /></div>
+          {/* While its lines are there, it is written in among them. */}
+          {!onUse && <div className="max-h-[min(36vh,340px)] overflow-y-auto rounded-[9px]"><CodeLines code={level(value.code)} langSlug={langSlug} label="Simpler" /></div>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <NoteAction disabled={!onUse} onClick={() => onUse?.()}>Use it</NoteAction>
+            {onUse && <Button look="primary" onClick={onUse}>Use it</Button>}
+            {onUse && <Button onClick={onClose}>Keep mine</Button>}
             <span className={same ? "text-small text-ok" : "text-small text-warn"}>{same ? "Same results on the examples" : "Not tested, it couldn't be run"}</span>
             {after < before && <span className="ml-auto text-small text-mute tabular-nums">{before} lines to {after}</span>}
           </div>
