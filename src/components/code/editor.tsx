@@ -22,6 +22,7 @@ import { countGutter, dressed, dressField, type Dress } from "./editor-dress";
 import { canTidy, isParsed, languageSupport } from "./languages";
 import { Margin, type Card } from "./margin";
 import { firstMistake, mistakes } from "./mistake";
+import type { MenuSpot } from "./code-menu";
 
 export interface EditorHandle {
   text: () => string;
@@ -41,6 +42,10 @@ export interface EditorHandle {
   comment: () => void;
   /** Sets every line to the indent its place in the code calls for. */
   tidy: () => void;
+  /** Takes the highlight away, and leaves the cursor at its end. */
+  settle: () => void;
+  /** Copies what is highlighted, and removes it as well if asked to. */
+  copy: (remove: boolean) => void;
   element: () => HTMLElement | null;
 }
 
@@ -77,6 +82,8 @@ interface EditorProps {
   onRun: () => void;
   onSubmit: () => void;
   onAsk: () => void;
+  /** Code was right-clicked, or the menu key was pressed. */
+  onMenu: (spot: MenuSpot) => void;
   /** Where the question box is, and what is in it. */
   ask: { line: number; box: ReactNode } | null;
 }
@@ -176,6 +183,24 @@ function besideCode(v: EditorView, code: number, width: number): number | null {
   return Math.round(Math.min(most, Math.max(start + ROOM, LEAST)));
 }
 
+/** What a menu opened at `at` is about: the highlight if it was opened on it, or else that line. Null on an empty one. */
+function pickAt(v: EditorView, at: number): MenuSpot["picked"] | null {
+  const { doc } = v.state;
+  const line = doc.lineAt(at);
+  let { from, to } = v.state.selection.main;
+  const kept = v.state.sliceDoc(from, to).trim() !== "" && line.to >= from && line.from <= to;
+  if (!kept) {
+    [from, to] = [line.from + line.text.length - line.text.trimStart().length, line.to];
+    if (from >= to) return null;
+    v.dispatch({ selection: { anchor: from, head: to } });
+  }
+  const text = v.state.sliceDoc(from, to);
+  // Highlighting up to the start of a line doesn't mean that line.
+  const [first, last] = [doc.lineAt(from + text.search(/\S/)), doc.lineAt(from + text.trimEnd().length)];
+  const bit = text.trim();
+  return { from: first.number, to: last.number, bit: first.number === last.number && bit !== first.text.trim() ? bit : "" };
+}
+
 const newHost = (name: string) => Object.assign(document.createElement("div"), { className: name });
 
 const CHEVRON = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
@@ -223,7 +248,7 @@ const unfoldAt = (state: EditorState, line: number | "end") => {
   return open;
 };
 
-export function Editor({ ref, initial, lang, signature, prefs, note, children, dress, cards, onChange, onRun, onSubmit, onAsk, ask }: EditorProps) {
+export function Editor({ ref, initial, lang, signature, prefs, note, children, dress, cards, onChange, onRun, onSubmit, onAsk, onMenu, ask }: EditorProps) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const text = useRef(initial);
@@ -247,14 +272,22 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
   const placeMargin = useRef(() => {});
   const fitRef = useRef(() => {});
   const counting = useRef(new Compartment());
-  const events = useRef({ onChange, onRun, onSubmit, onAsk });
+  const events = useRef({ onChange, onRun, onSubmit, onAsk, onMenu });
   useEffect(() => {
-    events.current = { onChange, onRun, onSubmit, onAsk };
+    events.current = { onChange, onRun, onSubmit, onAsk, onMenu };
   });
 
   useEffect(() => {
     const run = (name: "onRun" | "onSubmit" | "onAsk") => () => {
       events.current[name]();
+      return true;
+    };
+    /** From the keyboard it opens at the cursor. */
+    const menuHere = (view: EditorView) => {
+      const { head } = view.state.selection.main;
+      const picked = pickAt(view, head);
+      const at = view.coordsAtPos(head);
+      if (picked && at) events.current.onMenu({ x: at.left, y: at.bottom, picked });
       return true;
     };
     const v = new EditorView({
@@ -263,7 +296,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
         doc: text.current,
         extensions: [
           // First, so these run before the suggestion list's own keys.
-          Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }, { key: "Mod-i", run: run("onAsk") }, { key: "Enter", run: pastFullWord }])),
+          Prec.highest(keymap.of([{ key: "Mod-Shift-Enter", run: run("onSubmit") }, { key: "Mod-Enter", run: run("onRun") }, { key: "Mod-i", run: run("onAsk") }, { key: "ContextMenu", run: menuHere }, { key: "Shift-F10", run: menuHere }, { key: "Mod-.", run: menuHere }, { key: "Enter", run: pastFullWord }])),
           counting.current.of([]), lineNumbers(), folding, highlightActiveLine(), highlightActiveLineGutter(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
           drawSelection(), dropCursor(), rectangularSelection(), crosshairCursor(), EditorState.allowMultipleSelections.of(true),
           autocompletion({ icons: false }), indentUnit.of("    "), EditorState.tabSize.of(4), highlightSelectionMatches({ highlightWordAroundCursor: true, wholeWords: true }),
@@ -288,6 +321,15 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
             ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...foldKeymap, ...lintKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
           ]),
           EditorView.contentAttributes.of({ "aria-label": "Your code. Press Escape, then Tab to leave the editor." }),
+          EditorView.domEventHandlers({
+            contextmenu: (e, view) => {
+              const picked = pickAt(view, view.posAtCoords({ x: e.clientX, y: e.clientY }, false));
+              if (!picked) return false;
+              e.preventDefault();
+              events.current.onMenu({ x: e.clientX, y: e.clientY, picked });
+              return true;
+            },
+          }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) {
               text.current = u.state.doc.toString();
@@ -424,6 +466,13 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       },
       comment: () => view.current && toggleComment(view.current),
       tidy: () => view.current && tidy(view.current),
+      settle: () => view.current?.dispatch({ selection: { anchor: view.current.state.selection.main.to } }),
+      copy: (remove) => {
+        const v = view.current;
+        if (!v) return;
+        const { from, to } = v.state.selection.main;
+        void navigator.clipboard.writeText(v.state.sliceDoc(from, to)).then(() => remove && set(from, to, ""), () => {});
+      },
       element: () => view.current?.contentDOM ?? null,
     };
   }, [lang, wide]);

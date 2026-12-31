@@ -80,6 +80,12 @@ The model picked in Settings is asked through OpenRouter. It answers in JSON, an
 - **Review** opens beside your code after every accepted solution, and from Review it on any accepted one in Tries. It gives an honest verdict, then one improvement at a time next to the lines it's about, with the better version and the reason. The full better code, what's good and the comparison are one press away. It is a small card of one size that floats over the space right of the code. `card-spot.ts` keeps it off the lines it's about, and a long line somewhere else doesn't push it away. In a narrow window it goes under those lines. That code is run on the examples first, and the AI gets one more go if it fails. If it couldn't be run, the review says so. If you solved the problem before, in any language, it also says which solution is better and why. Each review is kept.
 - **Redoing** a problem that is due hides your old solutions in Tries until you solve it again. Showing one or opening its review counts as help.
 - **How do I** (Ctrl I) answers a question about the language under the line you're on, with a small example. It doesn't give away the solution, and it doesn't count as help.
+- **Right-click** on highlighted code, or Ctrl . at the cursor, opens a menu about those lines. Without a highlight it takes the line. The answer opens beside them, in the same card as the review, and its tabs switch between:
+  - **Explain**: what the lines do, and what each hard piece of them means.
+  - **Simplify**: the same lines, easier to read, with a button to use them. Both versions run on the examples, and the answers have to be the same, wrong ones too. So before a problem is solved it never fixes or finishes your code. If it sees a mistake it asks a question about it. If the code can't be run, it says that it wasn't tested.
+  - **Values**: what those lines held each time round, for Python and JavaScript. It needs no key.
+  - **Ask**: your own question about them. Until the problem is solved, the answer doesn't give away the next step.
+  Explain, Simplify and Ask count as help until the code passes. Looking at values doesn't. The same lines of the same code aren't asked about twice while the problem is open.
 - **How fast it is** counts how often each line runs as the input grows.
 
 Lessons and readings are kept in the `taught` table, so the same thing is never asked twice. They aren't in backups, because they can be made again.

@@ -16,7 +16,7 @@ import { writtenHelp } from "@/lib/builtin";
 import { clock, minutes } from "@/lib/format";
 import { htmlToText } from "@/lib/html";
 import { topicOf } from "@/lib/library";
-import { getReady } from "@/lib/run";
+import { getReady, runsHere } from "@/lib/run";
 import { TARGET_MINUTES } from "@/lib/schedule";
 import { movedLines, sameCode } from "@/lib/teach/lines";
 import type { Attempt, Problem } from "@/lib/types";
@@ -40,6 +40,9 @@ import { useReading } from "./use-reading";
 import { REVIEWED } from "./editor-theme";
 import { ReviewCard } from "./review-card";
 import type { Card } from "./margin";
+import { CodeMenu, type MenuSpot } from "./code-menu";
+import { PartCard } from "./part-card";
+import { usePart, type Act, type PartState } from "./use-part";
 import { useReview, type Reviewed, type View } from "./use-review";
 import { useSpeed } from "./use-speed";
 import { useSteps } from "./use-steps";
@@ -117,6 +120,18 @@ export function Workspace({ problem, start, onLoad }: Props) {
     [problem, langName, check],
   );
 
+  /** The menu on highlighted code, and the help with it. It stays where it was while it closes. */
+  const [menu, setMenu] = useState<{ spot: MenuSpot; open: boolean } | null>(null);
+  const help = usePart(problem, lang, context);
+  const part = help.state;
+  const runs = runsHere(problem, lang);
+  const actOn = (act: Act, question = "", on = part?.part) => {
+    if (!on) return;
+    // Seeing your own values isn't being helped.
+    if (act !== "values" && !check.passed) countHelp();
+    void help.go(on, act, question);
+  };
+
   const steps = useSteps(reading, code, showSteps, check.note?.kind === "failed", () => !check.passed && countHelp(), (id) => void reading.draw(context(), id));
   const read = () => void reading.start(context(), check.checked === code ? check.failing() : null);
   const unfinished = useFollow(reading, following, code, editor, read);
@@ -185,10 +200,11 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const hideSteps = () => setAway(true);
   // In the code Esc is also how you get out of the editor, so it only leaves the lesson from outside it.
   useEscape(walking, leave, (focused) => !focused?.closest(".cm-editor"));
-  useEscape(steps.cards.length > 0, hideSteps);
+  useEscape(steps.cards.length > 0 && !part && !reviewed, hideSteps);
   useEscape(fast !== null, speed.close);
   useEscape(check.note !== null, check.closeNote);
   useEscape(reviewed !== null, review.close);
+  useEscape(part !== null, help.close);
 
   /** Redoing a problem starts without the old solution in sight. Looking at it, or at its review, counts as help. */
   const redoing = row !== undefined && row.solved && !row.finished;
@@ -247,6 +263,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
       onUse={useBetter}
     />
   )) : null;
+  const partNow = part && whereNow(part, code);
   const [showFrom, showTo] = reviewing?.lines ?? [0, 0];
   useEffect(() => {
     if (showFrom) editor.current?.show(showFrom, showTo);
@@ -256,13 +273,33 @@ export function Workspace({ problem, start, onLoad }: Props) {
   const marked = !walking && ai && !blank && reading.read !== null;
   const all = marked ? Array.from({ length: written.length }, (_, i) => i + 1) : [];
   const { changed } = reading;
+  const picking = part && partCard(part, partNow, (
+    <PartCard
+      state={part}
+      now={partNow}
+      langSlug={lang}
+      ai={ai}
+      runs={runs}
+      onAct={actOn}
+      onUse={(better) => {
+        if (partNow) editor.current?.replaceLines(partNow.from, partNow.to, better);
+        help.close();
+        editor.current?.element()?.focus({ preventScroll: true });
+      }}
+      onClose={() => {
+        help.close();
+        editor.current?.element()?.focus({ preventScroll: true });
+      }}
+    />
+  ));
+  const plain = reviewing || picking;
   const dress = useSame<Dress>({
-    read: reviewing ? [] : all.filter((n) => !changed.includes(n) && written[n - 1].trim()),
-    changed: marked && !reviewing ? changed : [],
+    read: plain ? [] : all.filter((n) => !changed.includes(n) && written[n - 1].trim()),
+    changed: marked && !plain ? changed : [],
     look: steps.look ?? (check.note?.kind === "failed" && !changedSince ? (reading.wrongIn(check.note.code)?.line ?? null) : null),
     focus: steps.focus,
-    steps: reviewing?.colors ?? steps.colors,
-    held: steps.held,
+    steps: picking?.colors ?? reviewing?.colors ?? steps.colors,
+    held: picking ? [] : steps.held,
     counts: (fast?.code === code && fast.runs[Math.min(size, fast.runs.length - 1)]?.counts) || null,
   });
   return (
@@ -370,7 +407,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             prefs={prefs}
             note={notePlace(check.note, fast, blank && !walking && !reviewed)}
             dress={dress}
-            cards={reviewing ? [reviewing.card] : steps.cards}
+            cards={picking ? [picking.card] : reviewing ? [reviewing.card] : steps.cards}
             onChange={(text) => {
               setCode(text);
               void store.saveDraft(slug, lang, text, Date.now());
@@ -378,6 +415,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             onRun={() => !busy && void run()}
             onSubmit={() => !busy && void submit()}
             onAsk={toggleAsk}
+            onMenu={(spot) => setMenu({ spot, open: true })}
             ask={asking === null ? null : { line: asking, box: <AskBox langName={langName} langSlug={lang} context={context} onClose={closeAsk} /> }}
           >
             <EditorNote
@@ -402,6 +440,23 @@ export function Workspace({ problem, start, onLoad }: Props) {
               fail={{ changed: changedSince, reading: ai ? reading : null, onHelp: countHelp, onRead: () => void reading.explain(context(), check.failing(), true), onRun: () => !busy && void run() }}
             />
           </Editor>
+          {menu && (
+            <CodeMenu
+              spot={menu.spot}
+              open={menu.open}
+              onClose={() => setMenu({ ...menu, open: false })}
+              ai={ai}
+              runs={runs}
+              onAct={(act) => {
+                editor.current?.settle();
+                actOn(act, "", { ...menu.spot.picked, code });
+              }}
+              onComment={() => editor.current?.comment()}
+              onCut={() => editor.current?.copy(true)}
+              onCopy={() => editor.current?.copy(false)}
+              editor={() => editor.current?.element() ?? null}
+            />
+          )}
         </section>
 
         {walking && (
@@ -450,6 +505,20 @@ function place({ attempt, inEditor, review }: Reviewed, code: string, at: number
     colors: Array.from(colors, (c) => c ?? 0),
     lines,
   };
+}
+
+/** Where the picked lines are now. Null once one of them was changed. */
+function whereNow({ part }: PartState, code: string): { from: number; to: number } | null {
+  const moved = movedLines(part.code, code);
+  const from = moved.get(part.from);
+  const length = part.to - part.from + 1;
+  return from && Array.from({ length }, (_, i) => moved.get(part.from + i)).every((n, i) => n === from + i) ? { from, to: from + length - 1 } : null;
+}
+
+function partCard({ part }: PartState, now: { from: number; to: number } | null, node: ReactNode): { card: Card; colors: number[] } {
+  const colors: number[] = [];
+  if (now) for (let n = now.from; n <= now.to; n++) colors[n] = REVIEWED;
+  return { card: { key: "part", line: now?.from ?? part.from, to: now?.to ?? part.to, color: REVIEWED, float: true, loose: !now, node }, colors: Array.from(colors, (c) => c ?? 0) };
 }
 
 /** The same object until something in it changes, so the editor isn't redrawn on every render. */

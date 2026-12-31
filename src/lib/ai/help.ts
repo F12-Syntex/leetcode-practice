@@ -1,7 +1,7 @@
 import type { Difficulty } from "../types";
 
 /** What the AI can be asked for. Each answer is described in `teach/` and in `coach.ts`, except the note, which is plain text. */
-export const HELP_KINDS = ["play", "meet", "think", "make", "check", "read", "why", "draw", "speed", "note", "how", "review", "simpler"] as const;
+export const HELP_KINDS = ["play", "meet", "think", "make", "check", "read", "why", "draw", "speed", "note", "how", "review", "simpler", "explain", "simplify", "ask"] as const;
 export type HelpKind = (typeof HELP_KINDS)[number];
 
 export interface CodeContext {

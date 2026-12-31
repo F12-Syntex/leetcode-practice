@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { cx } from "@/components/ui/cx";
 import { CheckIcon, TimerIcon } from "@/components/ui/icons";
 import { QuietTabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { ago, languageName } from "@/lib/format";
 import type { Change } from "@/lib/teach/answers";
+import { level } from "@/lib/teach/lines";
+import { CardBox } from "./card-box";
 import { CodeLines } from "./code-sample";
 import { CopyButton } from "./copy-button";
 import { REVIEWED } from "./editor-theme";
@@ -25,24 +26,9 @@ interface Props {
   onUse: (code: string) => void;
 }
 
-/** Takes away the indent that every line has. */
-function level(code: string) {
-  const lines = code.split("\n");
-  const least = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
-  return Number.isFinite(least) ? lines.map((l) => l.slice(least)).join("\n") : code;
-}
-
-/** What could be better about a solution that works, one thing at a time. It looks the same over the code as between its lines. */
+/** What could be better about a solution that works, one thing at a time. */
 export function ReviewCard({ reviewed, at, view, now, onAt, onView, onClose, onAgain, onUse }: Props) {
   const { attempt, inEditor, review, other, ran, error } = reviewed;
-  const box = useRef<HTMLElement>(null);
-  const ready = review !== null;
-  // Among the lines it has to be scrolled to. Over the code it places itself.
-  useEffect(() => {
-    if (box.current?.closest(".cm-float")) return;
-    const timer = setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 80);
-    return () => clearTimeout(timer);
-  }, [ready, at, view]);
   const when = ago(attempt.submittedAt, now).toLowerCase();
   const title = when === "today" ? "Review" : `Review of your ${languageName(attempt.lang)} solution, ${when}`;
   const tabs = !review ? [] : [
@@ -52,11 +38,7 @@ export function ReviewCard({ reviewed, at, view, now, onAt, onView, onClose, onA
   ];
   const change = review?.changes[at];
   return (
-    <section
-      ref={box}
-      aria-label={title}
-      className="m-px max-w-[560px] overflow-y-auto rounded-[14px] bg-pop font-sans text-body leading-[1.5] whitespace-normal shadow-float in-[.cm-note]:my-2 in-[.cm-note]:shadow-control"
-    >
+    <CardBox label={title} showing={`${review !== null} ${at} ${view}`}>
       <header className="flex items-start gap-2 pt-3 pr-2.5 pl-4">
         <div className="min-w-0 flex-1 pb-3">
           {when !== "today" && <p className="mb-0.5 text-small text-mute">Your {languageName(attempt.lang)} solution, {when}</p>}
@@ -125,7 +107,7 @@ export function ReviewCard({ reviewed, at, view, now, onAt, onView, onClose, onA
           )}
         </div>
       )}
-    </section>
+    </CardBox>
   );
 }
 

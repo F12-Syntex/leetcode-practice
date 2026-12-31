@@ -170,6 +170,31 @@ ${JSON_ONLY}
 This is for knowing the language. If they ask how to solve the problem, or for a step of the solution, don't give it or hint at which approach is best. Then "say" asks one question that gets them thinking, "code" shows only a piece of the language they named, or is "", and "watch" is "".
 The question can be in any words, and can be just a word or two. If it is about another language, answer for that one.`,
 
+  explain: `They picked some lines of their own code and want to know what those do. The code has line numbers.
+${JSON_ONLY}
+{"does", "bits", "watch"}
+- "does": what these lines do for the whole program, in one to three sentences. Use the names in the code and a real value from the first example. Say what comes out of it, and don't read the symbols out loud.
+- "bits": [{"code", "means"}] for the pieces that are hard to read when you're out of practice, such as a method, an operator or an idiom. At most four. "code" is copied letter for letter from the picked lines and is as short as it can be. "means" is one sentence. [] when the lines are plain.
+- "watch": one sentence on how long these lines take when that matters, or on what is easy to get wrong with them. Otherwise "".
+Describe what the lines really do, also when that isn't what they seem meant to do. In that case give the value that shows it and stop there. Don't say how to fix it, and don't say what is still missing from the solution.`,
+
+  simplify: `They picked some lines of their own code. Rewrite only those so that they are easier to read, and do exactly the same. The code has line numbers.
+${JSON_ONLY}
+{"code", "say", "look"}
+- "code": what takes the place of all the picked lines, with the same indents. The rest of the code stays as it is, so every name that it uses has to hold the same as before. Use what the language has built in, and names that say what they hold. No comments. "" when the lines are as simple as they get.
+- "say": one or two sentences on what is simpler now, naming the language feature. If "code" is "", say why the lines are fine.
+- "look": if the picked lines have a mistake, one short question that makes them look at it. Otherwise "".
+This is about how the lines are written, and not about solving the problem. Keep the same approach. If the lines are wrong or unfinished, the new ones have to be wrong or unfinished in the same way: don't fix, finish or add anything. The app runs both versions and compares the answers.
+On LeetCode "Python" is Python 2 and "Python3" is Python 3. LeetCode imports the usual modules for Python by itself, so names such as Counter, defaultdict and heappush can be used without an import.`,
+
+  ask: `They picked some lines of their own code and ask something about them. The code has line numbers. Answer that question and nothing else.
+${JSON_ONLY}
+{"say", "code", "watch"}
+"say" is the answer, in one to three sentences, with the names and values from their code.
+"code" is a small example of one to six lines if that makes it clearer, or "".
+"watch" is one mistake people make with this, or "".
+If the verdict says that the solution was accepted, answer anything. Otherwise they are still solving it: explain what their code does and how the language works, but don't give the next step of the solution, the fix for a mistake or the best approach. If they ask for that, "say" gives one fact about what their code does now and asks one question that gets them thinking, and "code" is "".`,
+
   review: `Review their solution. It works, so this is about making it better, the way a good engineer reviews a friend's code: honest, specific and short. Don't ask questions here. Tell them what could be better, and show it. The code has line numbers.
 ${JSON_ONLY}
 {
@@ -204,10 +229,13 @@ const ABOUT: Record<HelpKind, string> = {
   note: "Their earlier tries that failed, oldest first",
   how: "Their question, which starts with \"How do I\"",
   review: "Another accepted solution of theirs to compare it with",
+  explain: "The lines they picked",
+  simplify: "The lines they picked",
+  ask: "The lines they picked, and their question",
 };
 
 const NO_CODE = new Set<HelpKind>(["meet", "think", "make", "play", "simpler"]);
-const NUMBERED = new Set<HelpKind>(["read", "why", "draw", "review"]);
+const NUMBERED = new Set<HelpKind>(["read", "why", "draw", "review", "explain", "simplify", "ask"]);
 
 /** What stays the same from one question to the next comes first, because many models charge less for a beginning they have just seen. */
 export function buildPrompt({ kind, about, redo, title, difficulty, topic, text, lang, code, verdict }: HelpRequest): string {
@@ -230,10 +258,10 @@ export function buildPrompt({ kind, about, redo, title, difficulty, topic, text,
 }
 
 /** A lesson has a lot of code in it, and thinking counts too. */
-const LONGEST: Record<HelpKind, number> = { play: 10_000, meet: 10_000, think: 20_000, make: 24_000, simpler: 6_000, check: 6_000, read: 6_000, why: 8_000, draw: 6_000, speed: 8_000, note: 8_000, how: 4_000, review: 14_000 };
+const LONGEST: Record<HelpKind, number> = { play: 10_000, meet: 10_000, think: 20_000, make: 24_000, simpler: 6_000, check: 6_000, read: 6_000, why: 8_000, draw: 6_000, speed: 8_000, note: 8_000, how: 4_000, review: 14_000, explain: 5_000, simplify: 8_000, ask: 5_000 };
 
 /** These need little thought, and someone is waiting. */
-const QUICK = new Set<HelpKind>(["note", "play", "how", "read", "draw", "simpler", "meet"]);
+const QUICK = new Set<HelpKind>(["note", "play", "how", "read", "draw", "simpler", "meet", "explain", "ask"]);
 
 /** Streams the reply as text. Throws CoachError with a message that can be shown. */
 export const coach = (request: HelpRequest, model: string, signal?: AbortSignal, onUse?: (use: Use) => void): AsyncGenerator<string> =>

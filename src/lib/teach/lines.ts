@@ -29,3 +29,23 @@ export const movedLines = (before: string, now: string) => new Map(cameFrom(befo
 
 /** The same code, whatever its spacing. */
 export const sameCode = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
+
+const indentOf = (code: string) => {
+  const all = code.split("\n").filter((l) => l.trim()).map((l) => l.length - l.trimStart().length);
+  return all.length ? Math.min(...all) : 0;
+};
+
+/** Takes away the indent that every line has. */
+export const level = (code: string) => code.split("\n").map((l) => l.slice(indentOf(code))).join("\n");
+
+/** Lines `from` to `to` of some code. */
+export const cut = (code: string, from: number, to: number) => code.split("\n").slice(from - 1, to).join("\n");
+
+/** The code with other lines in that place. */
+export const swap = (code: string, from: number, to: number, lines: string) => code.split("\n").toSpliced(from - 1, to - from + 1, lines).join("\n");
+
+/** New lines with the indent of the ones they replace, when they came without any. */
+export function indentLike(old: string, lines: string): string {
+  const at = indentOf(old);
+  return at && !indentOf(lines) ? lines.split("\n").map((l) => (l.trim() ? old.split("\n").find((x) => x.trim())!.slice(0, at) + l : l)).join("\n") : lines;
+}
