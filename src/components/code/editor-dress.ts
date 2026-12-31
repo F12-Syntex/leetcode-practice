@@ -1,5 +1,6 @@
 import { gutter, GutterMarker, Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { StateEffect, StateField, type Range, type Text } from "@codemirror/state";
+import { REVIEWED } from "./editor-theme";
 import type { Held } from "@/lib/teach/held";
 
 /** Everything the AI help shows on the lines themselves. */
@@ -52,7 +53,7 @@ function decorate(d: Dress, doc: Text): DecorationSet {
   d.changed.forEach((n) => on(n, "cm-unread"));
   if (d.look) on(d.look, "cm-look");
   if (d.focus) for (let n = 1; n <= doc.lines; n++) if (!d.focus.includes(n)) on(n, "cm-back");
-  d.steps.forEach((color, n) => color && n <= doc.lines && marks.push(Decoration.line({ class: "cm-step", attributes: { "data-step": String(color) } }).range(doc.line(n).from)));
+  d.steps.forEach((color, n) => color && n <= doc.lines && marks.push(Decoration.line({ class: color === REVIEWED && !doc.line(n).text.trim() ? "cm-step cm-gap" : "cm-step", attributes: { "data-step": String(color) } }).range(doc.line(n).from)));
   for (const h of d.held) if (h.line >= 1 && h.line <= doc.lines) marks.push(Decoration.widget({ widget: new HeldWidget(h), side: 1 }).range(doc.line(h.line).to));
   return Decoration.set(marks, true);
 }

@@ -37,6 +37,7 @@ import { useCodingTime } from "./use-coding-time";
 import { useFollow } from "./use-follow";
 import { useLesson } from "./use-lesson";
 import { useReading } from "./use-reading";
+import { REVIEWED } from "./editor-theme";
 import { ReviewCard } from "./review-card";
 import type { Card } from "./margin";
 import { useReview, type Reviewed, type View } from "./use-review";
@@ -233,10 +234,9 @@ export function Workspace({ problem, start, onLoad }: Props) {
     clear();
     editor.current?.replaceAll(starter);
   };
-  const reviewing = !fast && !walking && reviewed ? place(reviewed, code, review.at, review.view, (color) => (
+  const reviewing = !fast && !walking && reviewed ? place(reviewed, code, review.at, review.view, (
     <ReviewCard
       reviewed={reviewed}
-      color={color}
       at={review.at}
       view={review.view}
       now={library?.now ?? 0}
@@ -252,13 +252,13 @@ export function Workspace({ problem, start, onLoad }: Props) {
     if (showFrom) editor.current?.show(showFrom, showTo);
   }, [showFrom, showTo]);
   const busy = check.busy !== null;
-  const lines = code.split("\n").length;
+  const written = code.split("\n");
   const marked = !walking && ai && !blank && reading.read !== null;
-  const all = marked ? Array.from({ length: lines }, (_, i) => i + 1) : [];
+  const all = marked ? Array.from({ length: written.length }, (_, i) => i + 1) : [];
   const { changed } = reading;
   const dress = useSame<Dress>({
-    read: all.filter((n) => !changed.includes(n)),
-    changed: marked ? changed : [],
+    read: reviewing ? [] : all.filter((n) => !changed.includes(n) && written[n - 1].trim()),
+    changed: marked && !reviewing ? changed : [],
     look: steps.look ?? (check.note?.kind === "failed" && !changedSince ? (reading.wrongIn(check.note.code)?.line ?? null) : null),
     focus: steps.focus,
     steps: reviewing?.colors ?? steps.colors,
@@ -340,7 +340,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
                 reviewedAt={review.seen?.code === code ? review.seen.at : null}
                 reviewing={reviewed !== null && !reviewed.review && !reviewed.error && reviewed.attempt.code === code}
                 blank={blank}
-                lines={lines}
+                lines={written.length}
                 walking={walking ? (lesson.lesson.write && !lesson.lesson.write.goals ? "when you ask" : "as you type") : null}
                 onRead={() => {
                   review.close();
@@ -435,19 +435,18 @@ export function Workspace({ problem, start, onLoad }: Props) {
 }
 
 /** Where the review goes: beside the lines of the improvement that is shown, as they are numbered now. */
-function place({ attempt, inEditor, review }: Reviewed, code: string, at: number, view: View, draw: (color: number) => ReactNode): { card: Card; colors: number[]; lines: [number, number] | null } {
+function place({ attempt, inEditor, review }: Reviewed, code: string, at: number, view: View, node: ReactNode): { card: Card; colors: number[]; lines: [number, number] | null } {
   const moved = inEditor && review ? movedLines(attempt.code, code) : null;
   const colors: number[] = [];
   const all = (review?.changes ?? []).map((c, i) => {
     const own = Array.from({ length: c.to - c.from + 1 }, (_, k) => moved?.get(c.from + k) ?? 0).filter(Boolean);
-    if (view === "improve" ? i === at : view === "code") own.forEach((n) => (colors[n] ||= i + 1));
+    if (view === "improve" ? i === at : view === "code") own.forEach((n) => (colors[n] = REVIEWED));
     return own;
   });
   const own = view === "improve" ? (all[at] ?? []) : [];
   const lines: [number, number] | null = own.length ? [own[0], own.at(-1)!] : null;
-  const color = lines ? at + 1 : 0;
   return {
-    card: { key: "review", line: lines?.[0] ?? 1, to: lines?.[1] ?? (inEditor ? code.trimEnd().split("\n").length : 1), color, fit: true, loose: !lines, under: true, node: draw(color) },
+    card: { key: "review", line: lines?.[0] ?? 1, to: lines?.[1] ?? (inEditor ? code.trimEnd().split("\n").length : 1), color: REVIEWED, float: true, loose: !lines, node },
     colors: Array.from(colors, (c) => c ?? 0),
     lines,
   };

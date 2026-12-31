@@ -13,7 +13,8 @@ import {
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { JOIN, look } from "./editor-theme";
+import { JOIN, look, REVIEWED } from "./editor-theme";
+import { EDGE, Float, FLOAT, FLOAT_FROM } from "./float";
 import type { Signature } from "@/lib/types";
 import { useEscape } from "@/components/ui/use-escape";
 import { countFound, FindBar, type Found } from "./find-bar";
@@ -235,8 +236,14 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
   const [host] = useState(() => newHost("cm-note"));
   const [askHost] = useState(() => newHost("cm-note"));
   const [margin] = useState(() => newHost("cm-margin"));
+  /** Inside the editor, so its colours reach what is in here, but outside what scrolls. */
+  const [over] = useState(() => newHost("cm-over"));
   const [beside, setBeside] = useState<number | null>(null);
   const wide = beside !== null;
+  const [roomy, setRoomy] = useState(false);
+  /** Where the card that floats starts. Null when none does. */
+  const floating = roomy && cards[0]?.float ? cards[0] : null;
+  const inMargin = wide && !cards[0]?.float;
   const placeMargin = useRef(() => {});
   const fitRef = useRef(() => {});
   const counting = useRef(new Compartment());
@@ -296,6 +303,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     });
     view.current = v;
     v.scrollDOM.append(margin);
+    v.dom.append(over);
     // The numbers are placed by measuring the code. The editor only measures its lines again when its own height or
     // theme changes, so when a font, a style or a note changes them later, swapping in an empty theme makes it look.
     const measure = () => v.dispatch({ effects: measured.current.reconfigure(EditorView.theme({})) });
@@ -306,9 +314,9 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     // On the page itself, because going over the code would otherwise draw everything again and again.
     const lit = (e: Event) => {
       const on = e.type.endsWith("out") ? null : (e.target as Element).closest<HTMLElement>("[data-step]");
-      // The review only has one colour at a time, so there is nothing to pick out.
-      const step = on && !("still" in on.dataset) && !on.parentElement?.closest("[data-still]") ? on.dataset.step : undefined;
-      if (step) v.dom.dataset.lit = step;
+      const step = on?.dataset.step;
+      // A review only has one colour, so there is nothing to pick out.
+      if (step && Number(step) !== REVIEWED) v.dom.dataset.lit = step;
       else delete v.dom.dataset.lit;
     };
     for (const e of ["pointerover", "pointerout", "focusin", "focusout"]) v.dom.addEventListener(e, lit);
@@ -318,6 +326,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       box.current?.style.setProperty("--gutters", `${code}px`);
       // Without the scrollbar, or a note would be too wide by just that and the code would scroll sideways.
       box.current?.style.setProperty("--room", `${v.scrollDOM.clientWidth}px`);
+      setRoomy(v.scrollDOM.clientWidth >= FLOAT_FROM);
       setBeside(besideCode(v, code, box.current?.clientWidth ?? 0));
     };
     fitRef.current = fit;
@@ -332,7 +341,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
       v.destroy();
       view.current = null;
     };
-  }, [host, askHost, margin]);
+  }, [host, askHost, margin, over]);
 
   useEffect(() => {
     let live = true;
@@ -350,7 +359,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
   const counts = dress?.counts ?? null;
   useEffect(() => view.current?.dispatch({ effects: counting.current.reconfigure(countGutter(counts)) }), [counts]);
 
-  const inline = wide ? "" : cards.map((c) => `${c.key}:${c.under ? -c.to : c.line}`).join();
+  const inline = inMargin || floating ? "" : cards.map((c) => `${c.key}:${c.float ? -c.to : c.line}`).join();
   const hosts = useMemo(() => (inline ? inline.split(",").map((c) => ({ line: Math.abs(Number(c.slice(c.lastIndexOf(":") + 1))), under: c.includes(":-"), host: newHost("cm-note") })) : []), [inline]);
   useEffect(() => {
     const v = view.current;
@@ -382,7 +391,7 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
   }, [askHost, askLine]);
 
   // Cards that come in above a note push it down, out of sight.
-  const reading = wide ? "" : (cards[0]?.under ? "" : (cards[0]?.key ?? ""));
+  const reading = wide || cards[0]?.float ? "" : (cards[0]?.key ?? "");
   useEffect(() => {
     if (!reading || !host.isConnected) return;
     const timer = setTimeout(() => host.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
@@ -419,13 +428,17 @@ export function Editor({ ref, initial, lang, signature, prefs, note, children, d
     };
   }, [lang, wide]);
 
+  /** How far a line's colour goes: up to what is beside the code. Null when nothing is. */
+  const free = floating ? `calc(var(--room) - ${FLOAT + EDGE + 8 + 14}px - var(--gutters))` : inMargin ? `calc(${beside - JOIN}px - var(--gutters))` : null;
+
   return (
     <>
-      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": wide && cards.length ? `${beside}px` : "var(--room)", "--line": wide && cards.length ? `calc(${beside - JOIN}px - var(--gutters))` : "100%", "--band": wide ? `calc(${beside - JOIN}px - var(--gutters))` : "calc(100% - 8px)" } as CSSProperties} className="isolate h-full min-h-0 overflow-hidden" />
+      <div ref={box} style={{ "--code-size": `${prefs.size}px`, "--beside": inMargin && cards.length ? `${beside}px` : "var(--room)", "--line": free && cards.length ? free : "100%", "--band": free ?? "calc(100% - 8px)" } as CSSProperties} className="isolate h-full min-h-0 overflow-hidden" />
+      {floating && createPortal(<Float view={view} card={floating} placeRef={placeMargin} />, over)}
       {find && createPortal(<FindBar view={find.view} found={find.found} />, find.host)}
       {note && createPortal(children, host)}
       {ask && createPortal(ask.box, askHost)}
-      {wide ? <Margin view={view} host={margin} cards={cards} placeRef={placeMargin} /> : cards.map((c, i) => hosts[i] && createPortal(c.node, hosts[i].host, c.key))}
+      {floating ? null : inMargin ? <Margin view={view} host={margin} cards={cards} placeRef={placeMargin} /> : cards.map((c, i) => hosts[i] && createPortal(c.node, hosts[i].host, c.key))}
     </>
   );
 }

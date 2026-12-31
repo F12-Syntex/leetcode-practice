@@ -1,22 +1,20 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { IconButton } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
-import { CaretLeftIcon, CheckIcon, TimerIcon } from "@/components/ui/icons";
-import { TabList, TabPanel, Tabs } from "@/components/ui/tabs";
+import { CheckIcon, TimerIcon } from "@/components/ui/icons";
+import { QuietTabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { ago, languageName } from "@/lib/format";
 import type { Change } from "@/lib/teach/answers";
 import { CodeLines } from "./code-sample";
 import { CopyButton } from "./copy-button";
+import { REVIEWED } from "./editor-theme";
 import { CloseButton, NoteAction, Thinking } from "./note-box";
 import type { Reviewed, View } from "./use-review";
 import { Words } from "./words";
 
 interface Props {
   reviewed: Reviewed;
-  /** The colour its lines have in the editor. Zero when it isn't about lines that are there. */
-  color: number;
   at: number;
   view: View;
   now: number;
@@ -34,14 +32,14 @@ function level(code: string) {
   return Number.isFinite(least) ? lines.map((l) => l.slice(least)).join("\n") : code;
 }
 
-/** What could be better about a solution that works, beside the lines it is about, one thing at a time. */
-export function ReviewCard({ reviewed, color, at, view, now, onAt, onView, onClose, onAgain, onUse }: Props) {
+/** What could be better about a solution that works, one thing at a time. It looks the same over the code as between its lines. */
+export function ReviewCard({ reviewed, at, view, now, onAt, onView, onClose, onAgain, onUse }: Props) {
   const { attempt, inEditor, review, other, ran, error } = reviewed;
   const box = useRef<HTMLElement>(null);
   const ready = review !== null;
-  // Among the lines it has to be scrolled to. Beside them it places itself.
+  // Among the lines it has to be scrolled to. Over the code it places itself.
   useEffect(() => {
-    if (box.current?.closest(".cm-margin")) return;
+    if (box.current?.closest(".cm-float")) return;
     const timer = setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 80);
     return () => clearTimeout(timer);
   }, [ready, at, view]);
@@ -57,24 +55,18 @@ export function ReviewCard({ reviewed, color, at, view, now, onAt, onView, onClo
     <section
       ref={box}
       aria-label={title}
-      data-still
-      data-step={color || undefined}
-      className={cx("cm-review grid grid-cols-[minmax(0,1fr)] gap-2.5 px-3.5 pt-1.5 pb-3 font-sans text-body leading-[1.5] whitespace-normal", color ? "cm-card rounded-r-[10px]" : "rounded-[10px] bg-note shadow-[inset_0_0_0_1px_var(--app-line)]")}
+      className="m-px max-w-[560px] overflow-y-auto rounded-[14px] bg-pop font-sans text-body leading-[1.5] whitespace-normal shadow-float in-[.cm-note]:my-2 in-[.cm-note]:shadow-control"
     >
-      <header className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate text-small text-mute" title={title}>{title}</h3>
-        <CloseButton what="review" onClick={onClose} className="-mr-2" />
+      <header className="flex items-start gap-2 pt-3 pr-2.5 pl-4">
+        <div className="min-w-0 flex-1 pb-3">
+          {when !== "today" && <p className="mb-0.5 text-small text-mute">Your {languageName(attempt.lang)} solution, {when}</p>}
+          {review ? <p role="status" className="font-medium text-pretty"><Words>{review.verdict}</Words></p> : error ? <p role="alert" className="text-bad">{error}</p> : <Thinking label="Reading your solution, and trying out a better one" />}
+        </div>
+        <CloseButton what="review" onClick={onClose} className="-mt-0.5 shrink-0" />
       </header>
-      {error ? (
-        <>
-          <p role="alert" className="text-bad">{error}</p>
-          <NoteAction className="justify-self-start" onClick={onAgain}>Try again</NoteAction>
-        </>
-      ) : !review ? (
-        <Thinking label="Reading your solution, and trying out a better one" />
-      ) : (
-        <>
-          <p role="status" className="-mt-1.5 font-semibold text-pretty"><Words>{review.verdict}</Words></p>
+      {error && <NoteAction className="mb-3.5 ml-4" onClick={onAgain}>Try again</NoteAction>}
+      {review && (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-3.5">
           {review.slow && (
             <p className="flex gap-2 text-pretty text-warn">
               <TimerIcon size={16} className="mt-[3px] shrink-0" />
@@ -82,8 +74,8 @@ export function ReviewCard({ reviewed, color, at, view, now, onAt, onView, onClo
             </p>
           )}
           {tabs.length > 0 && (
-            <Tabs value={view} onValueChange={(v) => onView(v as View)} className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
-              {tabs.length > 1 && <TabList still label="Parts of the review" tabs={tabs} />}
+            <Tabs value={view} onValueChange={(v) => onView(v as View)} className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-line pt-2.5">
+              {tabs.length > 1 && <QuietTabList label="Parts of the review" tabs={tabs} />}
               <TabPanel value="improve" className="outline-none">
                 {change && (
                   <Improve
@@ -131,16 +123,16 @@ export function ReviewCard({ reviewed, color, at, view, now, onAt, onView, onClo
               )}
             </Tabs>
           )}
-        </>
+        </div>
       )}
     </section>
   );
 }
 
-/** The better code's lines, each in the colour of the change that made it. */
+/** The better code's lines, marked where something changed. */
 function colorsOf(changes: Change[]) {
   const colors: number[] = [];
-  changes.forEach((c, i) => c.lines.forEach((n) => (colors[n - 1] ||= i + 1)));
+  changes.forEach((c) => c.lines.forEach((n) => (colors[n - 1] = REVIEWED)));
   return Array.from(colors, (c) => c ?? 0);
 }
 
@@ -159,11 +151,16 @@ interface ImproveProps {
 function Improve({ change: c, at, of, langSlug, yours, onAt, onDone }: ImproveProps) {
   const better = level(c.code);
   const last = at === of - 1;
+  const where = c.from === c.to ? `Line ${c.from}` : `Lines ${c.from} to ${c.to}`;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div>
-        <h4 className="font-semibold"><Words>{c.title}</Words></h4>
-        <p className="text-pretty text-soft"><Words>{c.why}</Words></p>
+        <p className="flex items-center gap-2 text-small text-mute tabular-nums">
+          <span aria-hidden className="h-3 w-[3px] rounded-full bg-mark-strong" />
+          {better ? where : `${where} can go`}
+        </p>
+        <h4 className="mt-0.5 font-semibold text-pretty"><Words>{c.title}</Words></h4>
+        <p className="mt-0.5 text-pretty text-soft"><Words>{c.why}</Words></p>
       </div>
       {yours && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
@@ -171,19 +168,15 @@ function Improve({ change: c, at, of, langSlug, yours, onAt, onDone }: ImprovePr
           <div className="max-h-[22vh] overflow-y-auto rounded-[9px]"><CodeLines bare code={level(yours)} langSlug={langSlug} label="Your lines" /></div>
         </div>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-        {better ? (
-          <>
-            <span className="text-small text-mute">{yours ? "Better" : c.from === c.to ? `Instead of line ${c.from}` : `Instead of lines ${c.from} to ${c.to}`}</span>
-            <div className="max-h-[min(32vh,300px)] overflow-y-auto rounded-[9px]"><CodeLines bare code={better} langSlug={langSlug} label="Better" /></div>
-          </>
-        ) : (
-          <p className="text-mute">{c.from === c.to ? `Line ${c.from} can go.` : `Lines ${c.from} to ${c.to} can go.`}</p>
-        )}
-      </div>
+      {better && (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+          {yours && <span className="text-small text-mute">Better</span>}
+          <div className="max-h-[min(32vh,300px)] overflow-y-auto rounded-[9px]"><CodeLines bare code={better} langSlug={langSlug} label="Better" /></div>
+        </div>
+      )}
       <div className="flex items-center gap-1.5">
         {of > 1 && <span className="mr-auto text-small text-mute tabular-nums">{at + 1} of {of}</span>}
-        {of > 1 && <IconButton label="The one before" disabled={at === 0} onClick={() => onAt(at - 1)} className="size-7 disabled:opacity-40"><CaretLeftIcon size={15} /></IconButton>}
+        {at > 0 && <NoteAction quiet onClick={() => onAt(at - 1)}>Back</NoteAction>}
         <NoteAction onClick={last ? onDone : () => onAt(at + 1)}>{last ? "See the full code" : "Next"}</NoteAction>
       </div>
     </div>

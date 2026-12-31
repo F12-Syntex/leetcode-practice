@@ -22,6 +22,9 @@ const FOLDS = 1.3;
 /** The room between the code and the steps, where each one is joined to its lines. */
 export const JOIN = 32;
 
+/** The colour of the lines a review is about: amber, for where to look. The steps have 1 to 6. */
+export const REVIEWED = 7;
+
 /** Pointing at a step or at its lines lights up both. */
 const steps = Object.fromEntries(
   [1, 2, 3, 4, 5, 6].flatMap((n) => [
@@ -32,6 +35,7 @@ const steps = Object.fromEntries(
 
 const theme = EditorView.theme({
   ...steps,
+  [`[data-step="${REVIEWED}"]`]: { "--step": "var(--app-mark-strong)" },
   ".cm-line.cm-step": {
     backgroundImage: "linear-gradient(color-mix(in srgb, var(--step) var(--lit, 12%), transparent) 0 0)",
     backgroundSize: "var(--band) 100%",
@@ -40,11 +44,13 @@ const theme = EditorView.theme({
   },
   ".cm-line.cm-step.cm-look": { "--step": "var(--app-mark-strong)", "--lit": "28%" },
   ".cm-line.cm-step.cm-badLine": { "--step": "var(--app-bad)", "--lit": "24%" },
+  // Only the edge runs on past a blank line.
+  ".cm-line.cm-step.cm-gap": { backgroundImage: "none" },
   // A box round the same words, because a grey one muddies the colour behind it.
   ".cm-step .cm-selectionMatch, .cm-look .cm-selectionMatch, .cm-badLine .cm-selectionMatch": { backgroundColor: "transparent", boxShadow: "inset 0 0 0 1px color-mix(in srgb, currentColor 32%, transparent)" },
   "[data-changed] & .cm-badLine:not(.cm-step)": { "--fill": "transparent" },
   ".cm-join": { fill: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", transition: "d 200ms" },
-  ".cm-card": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), var(--code-bg))", "--app-track": "var(--app-code)" },
+  ".cm-card": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), var(--code-bg))" },
   ".cm-tint": { backgroundColor: "color-mix(in srgb, var(--step) var(--lit, 12%), transparent)", boxShadow: "inset 3px 0 0 var(--step)" },
   ".cm-number": { backgroundColor: "var(--step)", color: "var(--app-on-step)" },
   "&": { height: "100%", fontSize: "var(--code-size)", backgroundColor: "var(--code-bg)", color: "var(--code-fg)" },

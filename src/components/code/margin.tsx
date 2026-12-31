@@ -12,12 +12,10 @@ export interface Card {
   line: number;
   to: number;
   color: number;
-  /** Kept where it can be seen, even when its lines can't. */
-  fit?: boolean;
-  /** Not about any lines here, so nothing ties it to them. */
+  /** It floats over the space right of the code, and without room there it goes under its lines. */
+  float?: boolean;
+  /** Not about any lines here, so it stays where it is. */
   loose?: boolean;
-  /** Without room beside the code it goes under its lines, not above them. */
-  under?: boolean;
   node: ReactNode;
 }
 
@@ -33,7 +31,7 @@ const joined = ([a, b]: number[], [c, d]: number[]) => {
 export function Margin({ view, host, cards, placeRef }: { view: RefObject<EditorView | null>; host: HTMLElement; cards: Card[]; placeRef: RefObject<() => void> }) {
   const box = useRef<HTMLDivElement>(null);
   const joins = useRef<SVGSVGElement>(null);
-  const lines = cards.map((c) => `${c.line}-${c.to}-${c.fit ? 1 : 0}-${c.loose ? 1 : 0}`).join();
+  const lines = cards.map((c) => `${c.line}-${c.to}`).join();
   // Cards for a new reading are new elements, so they have to be measured again.
   const keys = cards.map((c) => c.key).join();
 
@@ -54,21 +52,18 @@ export function Margin({ view, host, cards, placeRef }: { view: RefObject<Editor
           // The cards were swapped before this ran. The new ones ask for themselves.
           if (all.length !== (lines ? lines.split(",").length : 0)) return [];
           return all.map((el, i) => {
-            const [from, to, fit, loose] = lines.split(",")[i].split("-").map(Number);
+            const [from, to] = lines.split(",")[i].split("-").map(Number);
             const code = [block(from).top + v.documentPadding.top, block(to).bottom + v.documentPadding.top];
-            const { scrollTop, clientHeight } = v.scrollDOM;
-            const height = (el as HTMLElement).offsetHeight;
-            const lowest = scrollTop + clientHeight - height - GAP;
-            const top = fit ? Math.max(scrollTop + GAP, Math.min(code[0], lowest)) : Math.max(free, code[0]);
-            const bottom = top + height;
+            const top = Math.max(free, code[0]);
+            const bottom = top + (el as HTMLElement).offsetHeight;
             free = bottom + GAP;
-            return { code, card: [top, bottom], loose };
+            return { code, card: [top, bottom] };
           });
         },
         write: (places) =>
-          places.forEach(({ code, card, loose }, i) => {
+          places.forEach(({ code, card }, i) => {
             (box.current!.children[i] as HTMLElement).style.top = `${card[0]}px`;
-            (joins.current!.children[i] as SVGPathElement).style.setProperty("d", loose ? "none" : joined(code, card));
+            (joins.current!.children[i] as SVGPathElement).style.setProperty("d", joined(code, card));
           }),
       });
     };
