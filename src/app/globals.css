@@ -11,7 +11,6 @@
   --app-bg: light-dark(#fff, #1b1b1b);
   --app-frame: light-dark(#ececec, #121212);
   --app-pop: light-dark(#fff, #2b2b2b);
-  --app-glass: light-dark(#ffffffe0, #2a2a2ae6);
   --app-fg: light-dark(#1a1a1a, #ededed);
   --app-soft: light-dark(#424242, #c6c6c6);
   --app-mute: light-dark(#646464, #a0a0a0);
@@ -22,7 +21,6 @@
   --app-hover: light-dark(#f4f4f4, #242424);
   --app-active: light-dark(#e0e0e0, #2e2e2e);
   --app-track: light-dark(#efefef, #282828);
-  --app-empty: light-dark(#e6e6e6, #353535);
   --app-thumb: light-dark(#fff, #3a3a3a);
   --app-control: light-dark(#fff, #242424);
   --app-accent: light-dark(#2e2e2e, #e6e6e6);
@@ -54,6 +52,9 @@
   --app-mark: light-dark(#ffe6b0, #5a3b08);
   --app-mark-ink: light-dark(#3d2600, #ffe6b8);
   --app-mark-strong: light-dark(#f59300, #ffa116);
+  /* The logo's own amber, the same in light and dark. It marks the problem to do now. */
+  --app-here: #ffa116;
+  --app-on-here: #2b1a00;
 
   /* The code editor. */
   --code-bg: var(--app-bg);
@@ -85,7 +86,6 @@
   --color-bg: var(--app-bg);
   --color-frame: var(--app-frame);
   --color-pop: var(--app-pop);
-  --color-glass: var(--app-glass);
   --color-fg: var(--app-fg);
   --color-soft: var(--app-soft);
   --color-mute: var(--app-mute);
@@ -96,7 +96,6 @@
   --color-hover: var(--app-hover);
   --color-active: var(--app-active);
   --color-track: var(--app-track);
-  --color-empty: var(--app-empty);
   --color-thumb: var(--app-thumb);
   --color-control: var(--app-control);
   --color-accent: var(--app-accent);
@@ -117,6 +116,8 @@
   --color-mark: var(--app-mark);
   --color-mark-ink: var(--app-mark-ink);
   --color-mark-strong: var(--app-mark-strong);
+  --color-here: var(--app-here);
+  --color-on-here: var(--app-on-here);
 
   --font-sans: var(--font-hanken), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
@@ -144,7 +145,6 @@
   --shadow-control: inset 0 0 0 1px var(--app-line), 0 1px 2px light-dark(#0000000d, #0004);
   --shadow-focus: inset 0 0 0 1px var(--app-accent), 0 0 0 3px var(--app-ring);
   --shadow-tile: 0 0 0 1px light-dark(#cfcfcf, #424242), 0 1px 2px light-dark(#0000000d, #0004);
-  --shadow-lift: 0 0 0 2px var(--app-accent), 0 12px 24px -10px light-dark(#00000050, #000c);
   --shadow-thumb: 0 0 0 1px light-dark(#0000000d, #ffffff0d), 0 1px 3px light-dark(#00000022, #0006);
   --shadow-float: 0 0 0 1px light-dark(#00000024, #ffffff33), 0 2px 4px light-dark(#0000000a, #0003),
     0 16px 40px -8px light-dark(#00000033, #000c);
@@ -340,37 +340,3 @@
     background: var(--app-accent);
   }
 }
-
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-}
-@keyframes branch-in {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-@keyframes edge-draw {
-  from {
-    stroke-dashoffset: 100;
-  }
-}
-@keyframes edge-flow {
-  to {
-    stroke-dashoffset: -15;
-  }
-}
-@keyframes ripple {
-  0% {
-    opacity: 0.5;
-  }
-  70%,
-  100% {
-    opacity: 0;
-    transform: scale(1.09, 1.15);
-  }
-}
-

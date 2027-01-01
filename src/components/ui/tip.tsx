@@ -12,7 +12,7 @@ export function Tip({ text, children }: { text: string; children: ReactElement }
       <Tooltip.Trigger render={children} delay={350} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={8} className="z-50">
-          <Tooltip.Popup className="rounded-[7px] bg-fg px-[9px] py-[5px] text-small font-medium text-bg transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
+          <Tooltip.Popup className="max-w-[300px] rounded-[7px] bg-fg px-[9px] py-[5px] text-small font-medium text-bg transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
             {text}
           </Tooltip.Popup>
         </Tooltip.Positioner>

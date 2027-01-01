@@ -4,7 +4,7 @@
 export {
   ArchiveIcon, ArrowDownIcon, ArrowElbowDownLeftIcon, ArrowLeftIcon, ArrowsClockwiseIcon, ArrowsDownUpIcon, ArrowUpIcon,
   ArrowUpRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CheckIcon, ClockCounterClockwiseIcon, CodeIcon,
-  ColumnsIcon, CopyIcon, CornersOutIcon, CursorTextIcon, EyeIcon, EyeSlashIcon, FunctionIcon, GearSixIcon, LightbulbIcon, ListNumbersIcon,
-  MagnifyingGlassIcon, MinusIcon, PauseIcon, PlayIcon, PlugsIcon, PlusIcon, PresentationIcon, QuestionIcon, TableIcon, TextAaIcon, TextAlignLeftIcon, TimerIcon,
+  ColumnsIcon, CopyIcon, CursorTextIcon, EyeIcon, EyeSlashIcon, FunctionIcon, GearSixIcon, LightbulbIcon, ListNumbersIcon,
+  MagnifyingGlassIcon, PauseIcon, PlayIcon, PlugsIcon, PlusIcon, PresentationIcon, QuestionIcon, TableIcon, TextAaIcon, TextAlignLeftIcon, TimerIcon,
   TreeStructureIcon, UploadSimpleIcon, XIcon,
 } from "@phosphor-icons/react";

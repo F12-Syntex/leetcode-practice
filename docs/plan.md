@@ -1,6 +1,6 @@
 # Build plan
 
-What the app is, how it's put together and why. The design is the prototype agreed on 26 December 2026: a workbook-style sheet and a skill tree you can move around in. On 27 December the green and the floating dock made way for greys and browser-style tabs: the pages are tabs in the window's own title bar (`page-tabs.tsx`), and each page has a row of tools under it. Every page starts its text at `--spacing-gutter`.
+What the app is, how it's put together and why. The design is the prototype agreed on 26 December 2026: a workbook-style sheet and a skill tree. On 27 December the green and the floating dock made way for greys and browser-style tabs: the pages are tabs in the window's own title bar (`page-tabs.tsx`), and each page has a row of tools under it. Every page starts its text at `--spacing-gutter`.
 
 ## Screens
 
@@ -8,7 +8,7 @@ What the app is, how it's put together and why. The design is the prototype agre
 |---|---|---|
 | Problems | `/` | A sheet of every problem you've started. Sort, search, filter by topic, hide columns, edit notes, start a new one in the last row |
 | Tries | `/tries` | Every try, newest first, and the button that syncs with LeetCode |
-| Skills | `/skills` | 13 topics in learning order on a map you can drag and zoom. Pressing one opens its problems in place |
+| Skills | `/skills` | A sheet with a row for each of the 13 topics in learning order and its problems across. Lines in front of the names show what builds on what |
 | Code | `/problems/[slug]` | The problem, note or past tries beside the editor, with the AI's steps next to the lines they're about. The walkthrough takes the problem's place while it's open |
 
 New problem is the only window, and it never changes size. Settings is a page, drawn as a map of what the app talks to: a line is dashed until that place is connected.
@@ -125,7 +125,7 @@ Solving a problem writes its note, unless that's turned off. `src/lib/auto-note.
 
 ## Skill tree
 
-`src/lib/topics.ts` has the topics and `roadmap.ts` the problems in each. The order loosely follows the NeetCode roadmap. Nothing is locked, and a topic is done when all its listed problems are finished.
+`src/lib/topics.ts` has the topics and `roadmap.ts` the problems in each. The order loosely follows the NeetCode roadmap. `lane` in `topics.ts` places a topic's dot in the lines. A cell's colour is the problem's state, and amber is only for the one to do now. Nothing is locked, and a topic is done when all its listed problems are finished.
 
 A problem is finished once it's solved, until it's due again. From then it counts as unfinished: its topic isn't done, and Next leads back to it in the order of the tree. A problem more than 30 days late has lapsed. It stays unfinished, but leaves the count on the Problems tab, so coming back after a long break doesn't start with a pile of late work.
 
