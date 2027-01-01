@@ -9,13 +9,15 @@ import { edges, wordsIn } from "@/lib/glossary";
 import { htmlToText } from "@/lib/html";
 import { LeetCodeError } from "@/lib/leetcode/error";
 import { topicOf } from "@/lib/library";
+import { neetcodeVideo } from "@/lib/neetcode";
 import { describeInput } from "@/lib/run/cases";
 import { readPicture } from "@/lib/teach/picture";
 import type { Problem, RunResult } from "@/lib/types";
 import { PlayBox, usePlay, WordBox, type Explained } from "./play";
 import { ProblemText } from "./problem-text";
 
-export function ProblemPane({ problem, result, changed, context }: { problem: Problem; result: RunResult | null; /** The code was changed after this result. */ changed: boolean; context: () => CodeContext }) {
+export function ProblemPane({ problem, result, changed, context, onWatch }: { problem: Problem; result: RunResult | null; /** The code was changed after this result. */ changed: boolean; context: () => CodeContext; /** The video is opened, which gives the solution away. */ onWatch: () => void }) {
+  const video = neetcodeVideo(problem);
   const state = usePlay(problem, context);
   // Words with a meaning of their own are there from the start. The AI adds what is particular to this problem.
   const words = useMemo<Explained[]>(() => {
@@ -45,15 +47,21 @@ export function ProblemPane({ problem, result, changed, context }: { problem: Pr
 
   return (
     <>
-      <p className="mb-2 flex items-center justify-between gap-3 text-mute">
+      <p className="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-mute">
         <span>
           {problem.number && `${problem.number}, `}
           {problem.difficulty}, {topicOf(problem).toLowerCase()}
         </span>
-        <a href={`https://leetcode.com/problems/${problem.slug}/`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-accent">
-          LeetCode
-          <ArrowUpRightIcon size={16} />
-        </a>
+        <span className="flex shrink-0 items-center gap-3">
+          <a href={video.url} target="_blank" rel="noreferrer" onClick={onWatch} className="flex items-center gap-1 hover:text-accent">
+            {video.found ? "NeetCode video" : "Search YouTube"}
+            <ArrowUpRightIcon size={16} />
+          </a>
+          <a href={`https://leetcode.com/problems/${problem.slug}/`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-accent">
+            LeetCode
+            <ArrowUpRightIcon size={16} />
+          </a>
+        </span>
       </p>
       <ProblemText html={problem.content} phrases={phrases} open={phrase} onPhrase={onPhrase}>
         {phrase !== null && words[phrase] && <WordBox key={phrase} word={words[phrase]} onClose={closePhrase} />}

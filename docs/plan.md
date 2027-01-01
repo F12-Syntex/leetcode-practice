@@ -56,6 +56,10 @@ Going through the server, not the page, is what lets the app run in Electron or 
 
 Safety: the server only takes answers from the extension's own id, which the `key` in `extension/manifest.json` fixes. The extension only does the listed actions, and never reads the session cookie.
 
+### Videos
+
+Every problem links to NeetCode's video about it, next to its LeetCode link. `src/lib/neetcode.json` holds the YouTube ids by problem number, taken from NeetCode's public repo and his two channels (NeetCode and NeetCodeIO) in January 2027, and checked against LeetCode's own numbers and titles. When there is no video, the link searches YouTube for the problem. Opening either before the code passes counts as help, because it shows the solution.
+
 ### Sync
 
 - New submissions come first, then all older history, 20 to a page. Each page is saved as it arrives, so a sync that stops carries on from there next time.

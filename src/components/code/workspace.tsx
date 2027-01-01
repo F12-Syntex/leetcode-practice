@@ -404,7 +404,7 @@ export function Workspace({ problem, start, onLoad }: Props) {
             />
           </div>
           <TabPanel value="problem" className="min-h-0 flex-1 overflow-auto px-gutter pt-4 pb-6 outline-none">
-            <ProblemPane key={problem.source} problem={problem} result={check.result} changed={changedSince} context={context} />
+            <ProblemPane key={problem.source} problem={problem} result={check.result} changed={changedSince} context={context} onWatch={() => !check.passed && countHelp()} />
           </TabPanel>
           <TabPanel value="note" className="flex min-h-0 flex-1 flex-col px-gutter pt-4 pb-6 outline-none">
             <NotePane
